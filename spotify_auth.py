@@ -13,7 +13,8 @@ from db import SHARED, get_connection
 
 AUTHORIZE_URL = "https://accounts.spotify.com/authorize"
 TOKEN_URL = "https://accounts.spotify.com/api/token"
-SCOPE = "user-read-recently-played playlist-read-private playlist-modify-private playlist-modify-public"
+# only what the playlist tools need; reading someone's recent plays is left out on purpose
+SCOPE = "playlist-read-private playlist-modify-private playlist-modify-public"
 # where Spotify sends people back to; each user registers this exact address in their own Spotify app
 REDIRECT_URI = os.environ.get("AW_REDIRECT_URI", "http://127.0.0.1:8501")
 PENDING_SECONDS = 600  # a sign-in has to be finished within 10 minutes of being started

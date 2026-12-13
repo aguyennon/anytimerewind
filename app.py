@@ -3,6 +3,7 @@ import calendar
 import hashlib
 import html
 import re
+import shutil
 from datetime import date, datetime, timedelta
 from pathlib import Path
 import requests
@@ -45,6 +46,7 @@ GREEN = "#1ED760"  # the exact green from the logo
 RED = "#FF7A6B"  # used for falling artists
 TABS = ["Create playlist", "Delete from playlist", "View your data"]
 # temporary stand-in for sign-in: the ids the switcher offers and how each is labelled
+APP_NAME = "AnytimeRewind"  # the one place the name is written; change it here to rename the app (need a name change because of Spotify)
 USERS = {OWNER: "Alexis (you)", DEMO: "Demo snapshot", "test": "Empty test user"}
 
 # paste your own links back in here; an empty one is simply not shown
@@ -56,7 +58,7 @@ LINKS = {
 
 # has to be the first Streamlit call in the script
 st.set_page_config(
-    page_title="AnytimeWrapped",
+    page_title=APP_NAME,
     page_icon=str(ASSETS / "aw-circle.png"),
     layout="wide",
 )
@@ -356,6 +358,54 @@ def close_setup(user_id):
     st.session_state[f"show_setup_{user_id}"] = False
 
 
+def open_privacy():
+    st.session_state["show_privacy"] = True
+
+
+def close_privacy():
+    st.session_state["show_privacy"] = False
+
+
+def privacy_page():
+    # every claim here describes what the code does; update it whenever what is stored changes
+    contact = LINKS.get("Email", "").replace("mailto:", "")
+    st.markdown("## Privacy")
+    st.markdown(
+        f"{APP_NAME} is a personal project by Alexis Guyennon. It is not affiliated with or endorsed by Spotify. "
+        "Song, artist and album details and album covers come from Spotify."
+    )
+    st.markdown(
+        "#### What is stored\n"
+        "- **Your sign-in.** An account number from Google, used to keep your data apart from everyone else's. "
+        "Your name and email address are not saved.\n"
+        "- **Your listening history.** From the file you upload, one line per play: when it was played, the song, "
+        "artist and album, and how long you listened. The file itself is read and then thrown away. Everything else "
+        "in it, such as IP addresses, devices and countries, is never saved.\n"
+        "- **Your Spotify connection, if you add one.** Your Client ID and the keys Spotify issues when you approve "
+        "access. They let this site read a playlist you paste in, create a playlist, remove songs from a playlist and "
+        "fetch album covers. It has no access to your password, your email or what you are listening to.\n"
+        "- **Playlist backups.** Before songs are removed from a playlist, a copy of its song list is saved so the "
+        "change can be undone."
+    )
+    st.markdown(
+        "#### Who can see it\n"
+        "Each person's data sits in its own file, and other visitors cannot open yours. Alexis runs the server and so "
+        "has technical access to the files on it. Nothing is sold, shared, or used for advertising or tracking."
+    )
+    st.markdown(
+        "#### Deleting it\n"
+        "Open **Setup** in the sidebar and choose **Delete my data**. That removes your plays, your Spotify connection "
+        "and your playlist backups. To cut the connection from Spotify's side as well, remove the app under "
+        "[Apps in your Spotify account](https://www.spotify.com/account/apps/)."
+    )
+    st.markdown(
+        "#### The demo\n"
+        "The demo shows Alexis's own listening history, shared by choice. Nobody else's data appears in it."
+    )
+    if contact:
+        st.markdown(f"#### Questions\nWrite to [{contact}](mailto:{contact}).")
+
+
 def view_demo(user_id):
     close_setup(user_id)
     if AUTH_ON:
@@ -458,7 +508,7 @@ with st.sidebar:
     label("Account")
     if AUTH_ON and signed_in:
         st.markdown(f"**{esc(st.user.to_dict().get('name') or 'Signed in')}**", unsafe_allow_html=True)
-        st.button("Log out of AnytimeWrapped", type="tertiary", on_click=st.logout)
+        st.button(f"Log out of {APP_NAME}", type="tertiary", on_click=st.logout)
     elif AUTH_ON:
         st.button("Sign in with Google", type="primary", on_click=st.login)
     user = spotify_user() if is_owner and token_file().exists() else None
@@ -524,6 +574,9 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
     st.caption("Plays under 30 seconds are not counted.")
+    st.button("Privacy", type="tertiary", on_click=open_privacy)
+    # white-space:normal lets this line wrap; aw-sm normally cuts text off with "..."
+    st.markdown('<div class="aw-sm" style="white-space:normal">Not affiliated with or endorsed by Spotify.</div>', unsafe_allow_html=True)
 
     shown = {text: url for text, url in LINKS.items() if url}
     if shown:
@@ -535,13 +588,29 @@ with st.sidebar:
 
 # ---------- header ----------
 st.markdown(
-    f'<div class="aw-head"><div class="aw-title" role="heading" aria-level="1">AnytimeWrapped</div>'
-    f'{img_tag("aw-circle.png", 48)}</div><p class="aw-sub">Work with your data</p>',
+    f'<div class="aw-head"><div class="aw-title" role="heading" aria-level="1">{APP_NAME}</div>'
+    f'{img_tag("aw-circle.png", 48)}</div><p class="aw-sub">Work with your data</p>'
+    # small grey line under the subtitle, so it shows even when the sidebar is closed
+    '<p class="aw-sm" style="white-space:normal;margin-top:-8px">An independent project, not affiliated with or endorsed by Spotify.</p>',
     unsafe_allow_html=True,
 )
 
+if st.session_state.get("show_privacy"):
+    privacy_page()
+    st.button("Back to the app", on_click=close_privacy)
+    st.stop()  # the privacy page replaces the rest of the app while it's open
+
 if read_only:
-    st.info("Demo: this is Alexis's listening history from 2025 and 2026. The playlist buttons are switched off.")
+    span = "2025 and 2026"
+    if first_play and last_play:
+        # read the real first and last month from the snapshot, so the banner can't go out of date
+        first_month = datetime.fromisoformat(first_play).astimezone().strftime("%B %Y")
+        last_month = datetime.fromisoformat(last_play).astimezone().strftime("%B %Y")
+        span = f"{first_month} to {last_month}"
+    banner = f"You're viewing the demo: Alexis's real listening history, {span}. It's read-only, so creating and editing playlists is switched off."
+    if AUTH_ON and not signed_in:
+        banner += " Sign in to load your own history."
+    st.info(banner)
     if AUTH_ON and signed_in:
         st.button("Back to my data", type="primary", on_click=leave_demo)
     elif AUTH_ON:
@@ -559,7 +628,7 @@ if connect_problem:
 show_setup = st.session_state.get(f"show_setup_{user_id}", total_plays == 0) and not read_only
 if show_setup:
     st.markdown(
-        '<div class="aw-setup-title" role="heading" aria-level="2">To get full access to AnytimeWrapped and its features</div>',
+        f'<div class="aw-setup-title" role="heading" aria-level="2">To get full access to {APP_NAME} and its features</div>',
         unsafe_allow_html=True,
     )
     left, right = st.columns(2, gap="large")  # large = the widest space Streamlit offers between columns
@@ -571,7 +640,7 @@ if show_setup:
         else:
             st.markdown("Not uploaded yet.")
         st.caption(
-            "AnytimeWrapped builds every stat from your listening history, and Spotify only hands the full "
+            f"{APP_NAME} builds every stat from your listening history, and Spotify only hands the full "
             "history over as a download. Ask for the Extended streaming history, not Account data. "
             "It usually arrives by email within a few days."
         )
@@ -621,7 +690,7 @@ if show_setup:
         else:
             st.caption(
                 "Spotify limits an app like this one to five connected accounts. With your own free Client ID, "
-                "AnytimeWrapped can create playlists, clean up playlists and show album covers on your account."
+                f"{APP_NAME} can create playlists, clean up playlists and show album covers on your account."
             )
             st.markdown(
                 "1. Open the [Spotify developer dashboard](https://developer.spotify.com/dashboard) and choose "
@@ -648,6 +717,7 @@ if show_setup:
                 st.caption("Spotify asks you to approve access, then sends you back here. The link works for 10 minutes.")
 
     st.caption("With only an export you can see all your stats and preview playlists, but not create or edit them on Spotify.")
+    st.caption("What gets stored, and how to delete it, is on the Privacy page in the sidebar.")
     with st.container(horizontal=True):
         st.button("Back to the app" if total_plays else "Skip for now", on_click=close_setup, args=(user_id,))
         st.button("See the demo instead", on_click=view_demo, args=(user_id,))
@@ -655,14 +725,15 @@ if show_setup:
     with st.expander("Delete my data"):
         if is_owner:
             st.caption("Switched off for your own user, because the hourly sync writes here.")
-        sure = st.checkbox("Yes, delete all my plays and my Spotify connection from AnytimeWrapped", key=f"delete_sure_{user_id}")
+        sure = st.checkbox(f"Yes, delete my plays, my Spotify connection and my playlist backups from {APP_NAME}", key=f"delete_sure_{user_id}")
         deleted = False
         if st.button("Delete my data", disabled=is_owner or not sure):
             with get_connection(user_id) as conn:
                 conn.execute("DELETE FROM plays")
             disconnect_spotify(user_id)  # the saved Spotify sign-in goes too
+            shutil.rmtree(Path("backups") / user_id, ignore_errors=True)  # and this user's playlist backups
             st.cache_data.clear()
-            st.session_state["import_msg"] = "Your plays were deleted."
+            st.session_state["import_msg"] = "Your data was deleted."
             deleted = True
         if deleted:
             st.rerun()
@@ -731,7 +802,7 @@ if tab == TABS[0]:
 
         if st.button("Create playlist", type="primary", disabled=not rows or not can_use_spotify):
             try:
-                new_id = with_retry(create_playlist, client, preview["name"], "Made with AnytimeWrapped")
+                new_id = with_retry(create_playlist, client, preview["name"], f"Made with {APP_NAME}")
                 with_retry(add_tracks, client, new_id, [r[0] for r in rows])
                 st.session_state["created"] = (preview["name"], len(rows), new_id)
                 st.session_state.pop("create_preview", None)
