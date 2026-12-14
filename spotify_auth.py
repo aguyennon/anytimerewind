@@ -33,7 +33,7 @@ def _open(text):
     if not TOKEN_KEY:
         return None
     try:
-        return Fernet(TOKEN_KEY.encode()).decrpyt(text[4:].encode()).decode()
+        return Fernet(TOKEN_KEY.encode()).decrypt(text[4:].encode()).decode()
     except InvalidToken:
         return None
 
