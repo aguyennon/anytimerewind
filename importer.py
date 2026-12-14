@@ -76,10 +76,9 @@ def plays_from_upload(name, raw):
         for member in members:
             if member.file_size > MAX_FILE_BYTES:
                 raise ImportProblem(f"{member.filename} is too large to be a streaming history file.")
-            file_plays, file_skipped = plays_from_json(archive.read(member))
-            plays += file_plays
-            skipped += file_skipped
-        return plays, skipped
+            yield plays_from_json(archive.read(member))  # hand this file over, then move to the next
+        return
     if is_history_file(name):
-        return plays_from_json(raw)
+        yield plays_from_json(raw)
+        return
     raise ImportProblem(f"{name} isn't a streaming history file. Upload the zip from Spotify, or the Streaming_History_Audio files inside it.")

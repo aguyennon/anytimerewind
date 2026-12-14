@@ -247,7 +247,7 @@ def heatmap_chart(grid):
         .encode(
             x=alt.X("Hour:O", title=None, axis=alt.Axis(labelAngle=0)), 
             y=alt.Y("Day:O", title=None, sort=[name for name, _ in DAYS]),  
-            color=alt.Color("Minutes:Q", scale=alt.Scale(range=["#181818", GREEN]), legend=None),  # :Q = a quantity
+            color=alt.Color("Minutes:Q", scale=alt.Scale(domain=[0, max(df["Minutes"].max(), 1)], range=["#181818", GREEN]), legend=None),  # :Q = a quantity
             tooltip=["Day", "Hour", "Minutes"], 
         )
         .properties(height=260)
@@ -660,23 +660,23 @@ if show_setup:
             accept_multiple_files=True,
         )
         imported = False
-        if st.button("Import", type="primary", disabled=not uploads):
-            plays, skipped, problems = [], 0, []
-            for upload in uploads:
-                try:
-                    file_plays, file_skipped = plays_from_upload(upload.name, upload.getvalue())
-                except ImportProblem as e:
-                    problems.append(str(e))  # these messages are written to be shown as they are
-                    continue
-                plays += file_plays
-                skipped += file_skipped
+            new, found, skipped, problems = 0, 0, 0, []
+            with st.spinner("Importing your history. A full export can take a minute."):
+                for upload in uploads:
+                    try:
+                        # plays_from_upload hands over one history file at a time; each is saved before the next is read
+                        for file_plays, file_skipped in plays_from_upload(upload.name, upload.getvalue()):
+                            new += save_many_plays(user_id, file_plays)  # duplicates are ignored, so re-uploading is safe
+                            found += len(file_plays)
+                            skipped += file_skipped
+                    except ImportProblem as e:
+                        problems.append(str(e))  # these messages are written to be shown as they are
             for message in problems:
                 st.error(message)
-            if plays:
-                new = save_many_plays(user_id, plays)  # duplicates are ignored, so re-uploading is safe
+            if found:
                 st.cache_data.clear()  # the cached stats were for the old data
                 st.session_state["import_msg"] = (
-                    f"Imported {new:,} new plays. {len(plays) - new:,} were already stored "
+                    f"Imported {new:,} new plays. {found - new:,} were already stored "
                     f"and {skipped:,} podcast episodes or unnamed tracks were skipped."
                 )
                 close_setup(user_id)
