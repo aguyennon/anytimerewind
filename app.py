@@ -862,6 +862,10 @@ elif tab == TABS[1]:
             st.info("This tool reads and edits a Spotify playlist. Add your Client ID in Setup to switch it on.")
         st.stop()  # ends this run here, so nothing below is drawn
 
+    if total_plays == 0:
+        st.info("Upload your listening history in Setup first. THis tool ranks  playlist songs by how often you've played them.")
+        st.stop()
+
     removed = st.session_state.get("removed")
     if removed:
         st.success(f"{removed[0]} songs were removed. Backup saved at {removed[1]}")
