@@ -660,29 +660,29 @@ if show_setup:
             accept_multiple_files=True,
         )
         imported = False
-            new, found, skipped, problems = 0, 0, 0, []
-            with st.spinner("Importing your history. A full export can take a minute."):
-                for upload in uploads:
-                    try:
-                        # plays_from_upload hands over one history file at a time; each is saved before the next is read
-                        for file_plays, file_skipped in plays_from_upload(upload.name, upload.getvalue()):
-                            new += save_many_plays(user_id, file_plays)  # duplicates are ignored, so re-uploading is safe
-                            found += len(file_plays)
-                            skipped += file_skipped
-                    except ImportProblem as e:
-                        problems.append(str(e))  # these messages are written to be shown as they are
-            for message in problems:
-                st.error(message)
-            if found:
-                st.cache_data.clear()  # the cached stats were for the old data
-                st.session_state["import_msg"] = (
-                    f"Imported {new:,} new plays. {found - new:,} were already stored "
-                    f"and {skipped:,} podcast episodes or unnamed tracks were skipped."
-                )
-                close_setup(user_id)
-                imported = True
-            elif not problems:
-                st.error("Those files had no songs in them.")
+        new, found, skipped, problems = 0, 0, 0, []
+        with st.spinner("Importing your history. A full export can take a minute."):
+            for upload in uploads:
+                try:
+                    # plays_from_upload hands over one history file at a time; each is saved before the next is read
+                    for file_plays, file_skipped in plays_from_upload(upload.name, upload.getvalue()):
+                        new += save_many_plays(user_id, file_plays)  # duplicates are ignored, so re-uploading is safe
+                        found += len(file_plays)
+                        skipped += file_skipped
+                except ImportProblem as e:
+                    problems.append(str(e))  # these messages are written to be shown as they are
+        for message in problems:
+            st.error(message)
+        if found:
+            st.cache_data.clear()  # the cached stats were for the old data
+            st.session_state["import_msg"] = (
+                f"Imported {new:,} new plays. {found - new:,} were already stored "
+                f"and {skipped:,} podcast episodes or unnamed tracks were skipped."
+            )
+            close_setup(user_id)
+            imported = True
+        elif not problems:
+            st.error("Those files had no songs in them.")
         if imported:
             st.rerun()  # kept outside any try: rerun works by raising an exception
 
