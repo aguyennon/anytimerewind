@@ -53,7 +53,7 @@ USERS = {OWNER: "Alexis (you)", DEMO: "Demo snapshot", "test": "Empty test user"
 
 # paste your own links back in here; an empty one is simply not shown
 LINKS = {
-    "GitHub": "https://github.com/aguyennon/anytimewrapped",
+    "GitHub": "https://github.com/aguyennon/anytimerewind",
     "LinkedIn": "https://www.linkedin.com/in/alexis-guyennon-3854aa328/",
     "Email": "mailto:guyennon.alexis@gmail.com",  # write it as mailto:you@example.com
 }
