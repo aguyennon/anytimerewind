@@ -107,6 +107,9 @@ st.markdown(
 /* a real link dressed as the green button, used to leave for Spotify's sign-in page */
 .aw-linkbtn {{ display: inline-block; background: {GREEN}; color: #000000 !important; font-weight: 700; text-decoration: none;
   border-radius: 999px; padding: 11px 22px; }}
+/* the two exit buttons at the top of the setup page, larger than normal buttons */
+.st-key-aw_setup_nav button {{ min-height: 52px; padding: 0 28px; }}
+.st-key-aw_setup_nav button p {{ font-size: 17px; font-weight: 700; }}
 .aw-setup-title {{ font-size: 34px; font-weight: 800; line-height: 1.2; margin: 8px 0 32px; }}
 
 /* contact links: pinned to the bottom left, one per line */
@@ -500,8 +503,8 @@ init_db(user_id)  # creates this user's database file the first time they show u
 # the Spotify connection this user's actions go through, or None when they have none
 if read_only:
     client = None
-elif is_owner:
-    client = sp if sp and token_file().exists() else None  # your own user keeps using the .env connection
+elif uses_env:
+    client = sp if token_file().exists() else None  # your own user keeps using the .env connection
 else:
     client = spotify_auth.client_for(user_id)  # everyone else connects through their own Client ID
 can_use_spotify = client is not None
@@ -520,10 +523,10 @@ with st.sidebar:
         st.button(f"Log out of {APP_NAME}", type="tertiary", on_click=st.logout)
     elif AUTH_ON:
         st.button("Sign in with Google", type="primary", on_click=st.login)
-    user = spotify_user() if is_owner and token_file().exists() else None
+    user = spotify_user() if uses_env and token_file().exists() else None
     if read_only:
         st.markdown("Demo data, read-only")
-    elif not is_owner:
+    elif not uses_env:
         st.markdown("Spotify connected" if client else "Not connected to Spotify")
     elif user:
         name = esc(user["name"])
@@ -636,6 +639,10 @@ if connect_problem:
 # a user with no plays lands here automatically; anyone else opens it from the sidebar
 show_setup = st.session_state.get(f"show_setup_{user_id}", total_plays == 0) and not read_only
 if show_setup:
+        # the way out sits at the top, so nobody has to scroll past the whole page to leave it
+    with st.container(horizontal=True, key="aw_setup_nav"):
+        st.button("Back to the app" if total_plays else "Skip for now", on_click=close_setup, args=(user_id,))
+        st.button("See the demo instead", on_click=view_demo, args=(user_id,))
     st.markdown(
         f'<div class="aw-setup-title" role="heading" aria-level="2">To get full access to {APP_NAME} and its features</div>',
         unsafe_allow_html=True,
@@ -660,35 +667,36 @@ if show_setup:
             accept_multiple_files=True,
         )
         imported = False
-        new, found, skipped, problems = 0, 0, 0, []
-        with st.spinner("Importing your history. A full export can take a minute."):
-            for upload in uploads:
-                try:
-                    # plays_from_upload hands over one history file at a time; each is saved before the next is read
-                    for file_plays, file_skipped in plays_from_upload(upload.name, upload.getvalue()):
-                        new += save_many_plays(user_id, file_plays)  # duplicates are ignored, so re-uploading is safe
-                        found += len(file_plays)
-                        skipped += file_skipped
-                except ImportProblem as e:
-                    problems.append(str(e))  # these messages are written to be shown as they are
-        for message in problems:
-            st.error(message)
-        if found:
-            st.cache_data.clear()  # the cached stats were for the old data
-            st.session_state["import_msg"] = (
-                f"Imported {new:,} new plays. {found - new:,} were already stored "
-                f"and {skipped:,} podcast episodes or unnamed tracks were skipped."
-            )
-            close_setup(user_id)
-            imported = True
-        elif not problems:
-            st.error("Those files had no songs in them.")
+        if st.button("Import", type="primary", disabled=not uploads):  # nothing below runs until this is clicked
+            new, found, skipped, problems = 0, 0, 0, []
+            with st.spinner("Importing your history. A full export can take a minute."):
+                for upload in uploads:
+                    try:
+                        # plays_from_upload hands over one history file at a time; each is saved before the next is read
+                        for file_plays, file_skipped in plays_from_upload(upload.name, upload.getvalue()):
+                            new += save_many_plays(user_id, file_plays)  # duplicates are ignored, so re-uploading is safe
+                            found += len(file_plays)
+                            skipped += file_skipped
+                    except ImportProblem as e:
+                        problems.append(str(e))  # these messages are written to be shown as they are
+            for message in problems:
+                st.error(message)
+            if found:
+                st.cache_data.clear()  # the cached stats were for the old data
+                st.session_state["import_msg"] = (
+                    f"Imported {new:,} new plays. {found - new:,} were already stored "
+                    f"and {skipped:,} podcast episodes or unnamed tracks were skipped."
+                )
+                close_setup(user_id)
+                imported = True
+            elif not problems:
+                st.error("Those files had no songs in them.")
         if imported:
             st.rerun()  # kept outside any try: rerun works by raising an exception
 
     with right:
         st.markdown("#### 2. Add your own Spotify Client ID (optional)")
-        if is_owner:
+        if uses_env:
             st.markdown(
                 "Connected through the Client ID in your `.env` file."
                 if client else "Not connected. Use Connect Spotify in the sidebar."
@@ -727,9 +735,6 @@ if show_setup:
 
     st.caption("With only an export you can see all your stats and preview playlists, but not create or edit them on Spotify.")
     st.caption("What gets stored, and how to delete it, is on the Privacy page in the sidebar.")
-    with st.container(horizontal=True):
-        st.button("Back to the app" if total_plays else "Skip for now", on_click=close_setup, args=(user_id,))
-        st.button("See the demo instead", on_click=view_demo, args=(user_id,))
 
     if is_owner:
         with st.expander("Demo snapshot (only you see this)"):
