@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 
 import requests
 import spotipy
+from cryptography.fernet import Fernet, InvalidToken
 
 from db import SHARED, get_connection
 
@@ -18,7 +19,23 @@ SCOPE = "playlist-read-private playlist-modify-private playlist-modify-public"
 # where Spotify sends people back to; each user registers this exact address in their own Spotify app
 REDIRECT_URI = os.environ.get("AW_REDIRECT_URI", "http://127.0.0.1:8501")
 PENDING_SECONDS = 600  # a sign-in has to be finished within 10 minutes of being started
+TOKEN_KEY = os.environ.get("AW_TOKEN_KEY")
 
+def _seal(text):
+    if not TOKEN_KEY or not text:
+        return text
+    return "enc:" + Fernet(TOKEN_KEY.encode()).encrypt(text.encode()).decode()
+
+
+def _open(text):
+    if not text or not text.startswith("enc:"):
+        return text
+    if not TOKEN_KEY:
+        return None
+    try:
+        return Fernet(TOKEN_KEY.encode()).decrpyt(text[4:].encode()).decode()
+    except InvalidToken:
+        return None
 
 class AuthProblem(Exception):
     # raised with a message that is safe to show the person
@@ -93,9 +110,9 @@ def _token_request(body):
 def _save_tokens(user_id, client_id, data, old_refresh=None):
     _set(user_id, {
         "spotify_client_id": client_id,
-        "spotify_access_token": data["access_token"],
+        "spotify_access_token": _seal(data["access_token"]),
         # Spotify doesn't always send a new refresh token; when it doesn't, the old one stays valid
-        "spotify_refresh_token": data.get("refresh_token") or old_refresh or "",
+        "spotify_refresh_token": _seal(data.get("refresh_token") or old_refresh or ""),
         "spotify_expires_at": str(time.time() + int(data.get("expires_in", 3600))),
     })
 
@@ -132,8 +149,8 @@ def finish_auth(state, code, error=None, expected_user=None):
 def client_for(user_id):
     # returns a ready Spotify client for this user, or None when they haven't connected
     client_id = _get(user_id, "spotify_client_id")
-    access = _get(user_id, "spotify_access_token")
-    refresh = _get(user_id, "spotify_refresh_token")
+    access = _open(_get(user_id, "spotify_access_token"))
+    refresh = _open(_get(user_id, "spotify_refresh_token"))
     if not (client_id and access):
         return None
     expires_at = float(_get(user_id, "spotify_expires_at") or 0)

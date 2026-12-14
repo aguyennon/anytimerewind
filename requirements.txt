@@ -1,0 +1,7 @@
+streamlit[auth]>=1.42
+pandas
+altair
+spotipy>=2.25
+requests
+python-dotenv
+cryptography

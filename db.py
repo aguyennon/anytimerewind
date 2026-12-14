@@ -1,8 +1,10 @@
 import re
 import sqlite3
 from pathlib import Path
+import os
 
-DATA_DIR = Path("data")  # one database file per user lives in this folder
+DATA_DIR = Path(os.environ.get("AW_DATA_DIR", "data"))  # one database file per user lives in this folder
+BACKUP_DIR = DATA_DIR / "backups" if "AW_DATA_DIR" in os.environ else Path("backups")
 OWNER = "alexis"         # your own user: the hourly sync and the terminal tools write here
 DEMO = "demo"            # the read-only snapshot visitors see
 SHARED = "shared"        # facts every user can share, like cover art links
@@ -16,7 +18,7 @@ def db_path(user_id):
 
 
 def get_connection(user_id): # opens that user's db, the path is only built in db_path
-    DATA_DIR.mkdir(exist_ok=True)  # creates the folder the first time
+    DATA_DIR.mkdir(parents=True, exist_ok=True)  # creates the folder the first time
     return sqlite3.connect(db_path(user_id))
 
 

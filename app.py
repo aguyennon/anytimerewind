@@ -7,13 +7,15 @@ import shutil
 from datetime import date, datetime, timedelta
 from pathlib import Path
 import requests
+import os
 
 import pandas as pd
 import streamlit as st
 import altair as alt
 
 
-from db import DEMO, OWNER, SHARED, get_connection, init_db, save_many_plays
+from db import DEMO, OWNER, SHARED, get_connection, init_db, save_many_plays, BACKUP_DIR
+from make_demo import rebuild_demo
 from importer import ImportProblem, plays_from_upload
 from playlists import add_tracks, backup_playlist, create_playlist, least_played, remove_tracks
 from spotify_client import sp
@@ -447,6 +449,12 @@ def disconnect_spotify(user_id):
 
 AUTH_ON = auth_configured()
 
+HOSTED = bool(os.environ.get("AW_HOSTED"))  # set on the server, never on your laptop
+if HOSTED and not AUTH_ON:
+    # without sign-in the app falls back to the "Viewing as" dropdown, which would show your data to anyone
+    st.error("Sign-in isn't set up on this server yet, so the site is closed.")
+    st.stop()
+
 # ---------- coming back from Spotify's sign-in page ----------
 # Spotify returns people to this app with ?state=...&code=... in the address.
 # The state says whose sign-in it was, so this works even though the trip started a fresh session.
@@ -485,6 +493,7 @@ with st.sidebar:
         user_id = st.selectbox("Viewing as", list(USERS), format_func=USERS.get, key="viewer")
 
 is_owner = user_id == OWNER  # only your own user is connected to Spotify for now
+uses_env = is_owner and sp is not None
 read_only = user_id == DEMO  # the demo can be looked at but not changed
 init_db(user_id)  # creates this user's database file the first time they show up
 
@@ -722,6 +731,18 @@ if show_setup:
         st.button("Back to the app" if total_plays else "Skip for now", on_click=close_setup, args=(user_id,))
         st.button("See the demo instead", on_click=view_demo, args=(user_id,))
 
+    if is_owner:
+        with st.expander("Demo snapshot (only you see this)"):
+            st.caption("Copies your plays from 2025 and 2026 into the demo every visitor sees. Run it after you upload a newer export.")
+            rebuilt = False
+            if st.button("Rebuild the demo from my data"):
+                count = rebuild_demo()
+                st.cache_data.clear()  # the demo's numbers changed, so drop the saved ones
+                st.session_state["import_msg"] = f"Demo rebuilt with {count:,} plays."
+                rebuilt = True
+            if rebuilt:
+                st.rerun()
+
     with st.expander("Delete my data"):
         if is_owner:
             st.caption("Switched off for your own user, because the hourly sync writes here.")
@@ -731,7 +752,7 @@ if show_setup:
             with get_connection(user_id) as conn:
                 conn.execute("DELETE FROM plays")
             disconnect_spotify(user_id)  # the saved Spotify sign-in goes too
-            shutil.rmtree(Path("backups") / user_id, ignore_errors=True)  # and this user's playlist backups
+            shutil.rmtree(BACKUP_DIR / user_id, ignore_errors=True)  # and this user's playlist backups
             st.cache_data.clear()
             st.session_state["import_msg"] = "Your data was deleted."
             deleted = True
@@ -882,7 +903,7 @@ elif tab == TABS[1]:
             sure = st.checkbox(f"Yes, remove {len(to_remove)} songs from this playlist", key=f"sure_{nonce}")
             if st.button("Remove selected songs", type="primary", disabled=not (sure and to_remove)):
                 try:
-                    backup_path = with_retry(backup_playlist, client, removal["pid"], f"backups/{user_id}")
+                    backup_path = with_retry(backup_playlist, client, removal["pid"], str(BACKUP_DIR/user_id))
                     with_retry(remove_tracks, client, removal["pid"], to_remove)
                     st.session_state["removed"] = (len(to_remove), str(backup_path))
                     st.session_state.pop("removal", None)
