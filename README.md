@@ -1,4 +1,4 @@
-AnytimeWrapped
+AnytimeRewind (formerly AnytimeWrapped)
 
 Serves as the given name says, check your Spotify Wrapped at anytime throughout the year instead of having to wait to receive your data once a year.
 
@@ -25,9 +25,9 @@ View your data ->
   - See your top artists this year as well as their plays
   - See your top songs this year as well as their plays
   - See your biggest aritsts plays change of current month compared to the previous month whether the number is positive or negative.
+  - See heatmap at the bottom to track your listening streaks
 
-SQLite used as database to store data.
+SQLite used as database
 Streamlit used 
-Spotipy used to use data from Spotify
+Spotipy used 
 
-Never finished project.
