@@ -95,9 +95,6 @@ st.markdown(
 .st-key-aw_tabs button {{ border: none; min-height: 48px; transition: background .3s ease; }}
 .st-key-aw_tabs button[kind="secondary"] {{ background: transparent; }}
 
-/* the one slot to replace the placeholder when switching pages from keeping the previous page's items to a loading icon when it's slow
-.st
-
 .aw-head {{ display: flex; align-items: center; justify-content: center; gap: 10px; }}
 .aw-title {{ font-size: 36px; font-weight: 800; line-height: 1.1; }}
 .aw-sub {{ text-align: center; color: #B3B3B3; margin: 4px 0 16px; }}

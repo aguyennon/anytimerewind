@@ -186,6 +186,27 @@ def heatmap_minutes(user_id, start, end):
         )
         return cursor.fetchall() # list of (weekday, hour, minutes) tuples
 
+
+def skipped_songs(user_id, start_date, end_date, min_plays=10, limit=10):
+    with get_connection(user_id) as conn:
+        cursor = conn.execute(
+            f"""
+            SELECT track_id, track_name, artist_name,
+                SUM(ms_played < 30000) AS skips,                                    -- how many plays ended before 30 seconds
+                COUNT(*) AS plays,                                                  -- every time it started playing
+                ROUND(100.0 * SUM(ms_played < 30000) / COUNT(*)) AS skip_rate      -- skips as a percentage of plays
+            FROM plays
+            WHERE played_at >= ? AND played_at < ?                                     -- your date range
+                AND ms_played IS NOT NULL                                                -- leave out sync rows, which have no listening time
+            GROUP BY track_id
+            HAVING COUNT(*) >= ? AND SUM(ms_played < 30000) > 0                        -- enough plays to judge, and at least one skip
+            ORDER BY skip_rate DESC, skips DESC
+            LIMIT ?
+            """,
+            (start_date, end_date, min_plays, limit)
+        )
+        return cursor.fetchall()
+
     
 
 def _local_to_utc(day): # helper for year and month ranges
@@ -306,7 +327,9 @@ def daily_trends(user_id, day, minimum_plays=2):
 
 # main block
 if __name__ == "__main__":
-    print(heatmap_minutes(OWNER, *year_range(2026)))
+    rows = skipped_songs("alexis", _local_to_utc("2026-01-01"), _local_to_utc("2026-12-01"))
+    for row in rows:
+        print(row)
     '''
     print(weekly_trends(date.today() - timedelta(days=7)))
     year = date.today().year
