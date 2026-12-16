@@ -95,6 +95,9 @@ st.markdown(
 .st-key-aw_tabs button {{ border: none; min-height: 48px; transition: background .3s ease; }}
 .st-key-aw_tabs button[kind="secondary"] {{ background: transparent; }}
 
+/* the one slot to replace the placeholder when switching pages from keeping the previous page's items to a loading icon when it's slow
+.st
+
 .aw-head {{ display: flex; align-items: center; justify-content: center; gap: 10px; }}
 .aw-title {{ font-size: 36px; font-weight: 800; line-height: 1.1; }}
 .aw-sub {{ text-align: center; color: #B3B3B3; margin: 4px 0 16px; }}
@@ -785,316 +788,319 @@ with st.container(key="aw_tabs"):
 
 tab = st.session_state["tab"]
 
-# ---------- create playlist ----------
-if tab == TABS[0]:
-    st.subheader("Create a playlist from your top songs")
+# --------- one slot ----------
+slot = st.empty() # create placeholder for when page loads
+with slot.container():   
+    # ---------- create playlist ----------
+    if tab == TABS[0]:
+        st.subheader("Create a playlist from your top songs")
 
-    created = st.session_state.get("created")
-    if created:
-        made_name, made_count, made_id = created
-        st.success(f"{made_name} was created with {made_count} songs.")
-        st.link_button("Open in Spotify", f"https://open.spotify.com/playlist/{made_id}")
+        created = st.session_state.get("created")
+        if created:
+            made_name, made_count, made_id = created
+            st.success(f"{made_name} was created with {made_count} songs.")
+            st.link_button("Open in Spotify", f"https://open.spotify.com/playlist/{made_id}")
 
-    label("Range")
-    c1, c2, c3 = st.columns(3)
-    start = c1.date_input("Start date", value=date(today.year, 1, 1))
-    end = c2.date_input("End date", value=today)
-    count = c3.number_input("Number of songs", min_value=1, max_value=100, value=25, step=1)
+        label("Range")
+        c1, c2, c3 = st.columns(3)
+        start = c1.date_input("Start date", value=date(today.year, 1, 1))
+        end = c2.date_input("End date", value=today)
+        count = c3.number_input("Number of songs", min_value=1, max_value=100, value=25, step=1)
 
-    # a horizontal container puts its children side by side, each only as wide as it needs
-    problem = None  # errors are shown under the row instead of being squeezed into it
-    done = False
-    with st.container(horizontal=True, vertical_alignment="center"):
-        if st.button("Preview", key="preview_create"):
-            st.session_state.pop("created", None)
-            if end < start:
-                problem = "The start date has to be before the end date."
-                st.session_state.pop("create_preview", None)
-            else:
-                # the SQL uses < end, so pass the day after to include the whole last day;
-                # _local_to_utc turns both local dates into the UTC text the database stores
-                end_plus_one = (end + timedelta(days=1)).isoformat()
-                rows = get_tracks_between(user_id, _local_to_utc(start.isoformat()), _local_to_utc(end_plus_one), limit=int(count))
-                # session_state survives reruns; a normal variable would be gone on the next click
-                st.session_state["create_preview"] = {
-                    "rows": rows,
-                    "covers": cover_urls([r[0] for r in rows], client),
-                    "name": f"Top {len(rows)} · {start.isoformat()} to {end.isoformat()}",
-                }
-
-        # read after the Preview click was handled, so the Create button sees the new list
-        preview = st.session_state.get("create_preview")
-        rows = preview["rows"] if preview else []  # (track_id, name, artist, plays)
-
-        if st.button("Create playlist", type="primary", disabled=not rows or not can_use_spotify):
-            try:
-                new_id = with_retry(create_playlist, client, preview["name"], f"Made with {APP_NAME}")
-                with_retry(add_tracks, client, new_id, [r[0] for r in rows])
-                st.session_state["created"] = (preview["name"], len(rows), new_id)
-                st.session_state.pop("create_preview", None)
-                done = True
-            except Exception as e:
-                problem = f"Spotify refused the request: {e}"
-        if rows and not done:
-            st.markdown(f"Will be saved as **{preview['name']}**")
-    if done:
-        st.rerun()  # kept outside the try: rerun works by raising an exception
-    if problem:
-        st.error(problem)
-    if read_only:
-        st.caption("Creating playlists is switched off in the demo. The preview still works.")
-    elif not can_use_spotify:
-        st.caption("Creating the playlist needs a Spotify connection. Add your Client ID in Setup. The preview still works.")
-
-    if rows:
-        label("Preview")
-        st.markdown(songs_html(rows, preview["covers"]), unsafe_allow_html=True)
-    elif preview:
-        st.info("No plays found in that range.")
-
-# ---------- delete from playlist ----------
-elif tab == TABS[1]:
-    st.subheader("Rejuvenate a playlist")
-    if not can_use_spotify:
-        if read_only:
-            st.info("This tool reads and edits a Spotify playlist, so it's switched off in the demo.")
-        else:
-            st.info("This tool reads and edits a Spotify playlist. Add your Client ID in Setup to switch it on.")
-        st.stop()  # ends this run here, so nothing below is drawn
-
-    if total_plays == 0:
-        st.info("Upload your listening history in Setup first. THis tool ranks  playlist songs by how often you've played them.")
-        st.stop()
-
-    removed = st.session_state.get("removed")
-    if removed:
-        st.success(f"{removed[0]} songs were removed. Backup saved at {removed[1]}")
-
-    label("Playlist")
-    link = st.text_input("Playlist link or ID", placeholder="https://open.spotify.com/playlist/...")
-    d1, d2 = st.columns(2)
-    how_many = d1.number_input("Songs to suggest", min_value=1, max_value=50, value=5, step=1)
-    min_age = d2.number_input("Skip songs added in the last (days)", min_value=0, max_value=365, value=30, step=1)
-
-    # a horizontal container puts its children side by side, each only as wide as it needs
-    problem = None  # errors are shown under the row instead of being squeezed into it
-    done = False
-    with st.container(horizontal=True, vertical_alignment="center"):
-        if st.button("Find least played"):
-            st.session_state.pop("removed", None)
-            pid = playlist_id_from(link)
-            if not pid:
-                problem = "Paste a playlist link first."
-            else:
-                try:
-                    found = with_retry(least_played, client, user_id, pid, limit=int(how_many), min_age_days=int(min_age))
-                    # nonce = a fresh number per search, used in the widget keys below,
-                    # so ticks from an older search can never carry over to this one
-                    st.session_state["removal"] = {
-                        "pid": pid,
-                        "cands": found,
-                        "covers": cover_urls([c[0] for c in found], client),
-                        "nonce": datetime.now().timestamp(),
+        # a horizontal container puts its children side by side, each only as wide as it needs
+        problem = None  # errors are shown under the row instead of being squeezed into it
+        done = False
+        with st.container(horizontal=True, vertical_alignment="center"):
+            if st.button("Preview", key="preview_create"):
+                st.session_state.pop("created", None)
+                if end < start:
+                    problem = "The start date has to be before the end date."
+                    st.session_state.pop("create_preview", None)
+                else:
+                    # the SQL uses < end, so pass the day after to include the whole last day;
+                    # _local_to_utc turns both local dates into the UTC text the database stores
+                    end_plus_one = (end + timedelta(days=1)).isoformat()
+                    rows = get_tracks_between(user_id, _local_to_utc(start.isoformat()), _local_to_utc(end_plus_one), limit=int(count))
+                    # session_state survives reruns; a normal variable would be gone on the next click
+                    st.session_state["create_preview"] = {
+                        "rows": rows,
+                        "covers": cover_urls([r[0] for r in rows], client),
+                        "name": f"Top {len(rows)} · {start.isoformat()} to {end.isoformat()}",
                     }
-                except Exception as e:
-                    problem = f"Could not read that playlist. It has to be one you own. ({e})"
 
-        removal = st.session_state.get("removal")
-        cands = removal["cands"] if removal else []  # (track_id, name, artist, plays, added_at)
-        nonce = removal["nonce"] if removal else 0
+            # read after the Preview click was handled, so the Create button sees the new list
+            preview = st.session_state.get("create_preview")
+            rows = preview["rows"] if preview else []  # (track_id, name, artist, plays)
 
-        # The ticks are drawn further down, but their values already sit in session_state
-        # from the last click. Reading them here lets the button above the list show the count.
-        to_remove = [c[0] for i, c in enumerate(cands) if st.session_state.get(f"rm_{nonce}_{i}", True)]
-
-        if cands:
-            # the button stays disabled until this is ticked: the UI version of your y/n question
-            sure = st.checkbox(f"Yes, remove {len(to_remove)} songs from this playlist", key=f"sure_{nonce}")
-            if st.button("Remove selected songs", type="primary", disabled=not (sure and to_remove)):
+            if st.button("Create playlist", type="primary", disabled=not rows or not can_use_spotify):
                 try:
-                    backup_path = with_retry(backup_playlist, client, removal["pid"], str(BACKUP_DIR/user_id))
-                    with_retry(remove_tracks, client, removal["pid"], to_remove)
-                    st.session_state["removed"] = (len(to_remove), str(backup_path))
-                    st.session_state.pop("removal", None)
+                    new_id = with_retry(create_playlist, client, preview["name"], f"Made with {APP_NAME}")
+                    with_retry(add_tracks, client, new_id, [r[0] for r in rows])
+                    st.session_state["created"] = (preview["name"], len(rows), new_id)
+                    st.session_state.pop("create_preview", None)
                     done = True
                 except Exception as e:
                     problem = f"Spotify refused the request: {e}"
-    if done:
-        st.rerun()  # kept outside the try: rerun works by raising an exception
-    if problem:
-        st.error(problem)
+            if rows and not done:
+                st.markdown(f"Will be saved as **{preview['name']}**")
+        if done:
+            st.rerun()  # kept outside the try: rerun works by raising an exception
+        if problem:
+            st.error(problem)
+        if read_only:
+            st.caption("Creating playlists is switched off in the demo. The preview still works.")
+        elif not can_use_spotify:
+            st.caption("Creating the playlist needs a Spotify connection. Add your Client ID in Setup. The preview still works.")
 
-    if cands:
-        st.caption("A backup of the playlist is saved before anything is removed.")
+        if rows:
+            label("Preview")
+            st.markdown(songs_html(rows, preview["covers"]), unsafe_allow_html=True)
+        elif preview:
+            st.info("No plays found in that range.")
 
-        label("Least played")
-        widths = [7, 1, 1.6, 1]  # track, plays, added, remove
-        h1, h2, h3, h4 = st.columns(widths)
-        h1.markdown('<div class="aw-th">Track</div>', unsafe_allow_html=True)
-        h2.markdown('<div class="aw-th">Plays</div>', unsafe_allow_html=True)
-        h3.markdown('<div class="aw-th">Added</div>', unsafe_allow_html=True)
-        h4.markdown('<div class="aw-th">Remove</div>', unsafe_allow_html=True)
-        for i, (track_id, track, artist, plays, added) in enumerate(cands):
-            r1, r2, r3, r4 = st.columns(widths, vertical_alignment="center")
-            r1.markdown(
-                f'<div class="aw-track">{cover_tag(removal["covers"].get(track_id))}'
-                f'<div style="min-width:0"><div class="aw-name">{esc(track)}</div>'
-                f'<div class="aw-sm">{esc(artist)}</div></div></div>',
-                unsafe_allow_html=True,
-            )
-            r2.markdown(f"{plays:,}")
-            r3.markdown(added[:10])
-            # i is in the key because the same song can sit in a playlist twice
-            r4.checkbox("Remove", value=True, key=f"rm_{nonce}_{i}", label_visibility="collapsed")
-    elif removal:
-        st.info("No songs old enough to judge yet.")
+    # ---------- delete from playlist ----------
+    elif tab == TABS[1]:
+        st.subheader("Rejuvenate a playlist")
+        if not can_use_spotify:
+            if read_only:
+                st.info("This tool reads and edits a Spotify playlist, so it's switched off in the demo.")
+            else:
+                st.info("This tool reads and edits a Spotify playlist. Add your Client ID in Setup to switch it on.")
+            st.stop()  # ends this run here, so nothing below is drawn
 
-# ---------- view your data ----------
-else:
-    first_year = int(first_play[:4]) if first_play else today.year
-    years = list(range(today.year, first_year - 1, -1))  # newest first
+        if total_plays == 0:
+            st.info("Upload your listening history in Setup first. THis tool ranks  playlist songs by how often you've played them.")
+            st.stop()
 
-    v1, v2, v3 = st.columns(3)
-    period = v1.radio("Period", ["Yearly", "Monthly", "Weekly", "Daily"], horizontal=True)
-    # st.caption("Daily plays feature coming soon.")
+        removed = st.session_state.get("removed")
+        if removed:
+            st.success(f"{removed[0]} songs were removed. Backup saved at {removed[1]}")
 
-    if period == "Yearly":
-        year = v2.selectbox("Year", years) # year dropdown since year uses it
-        minutes = get_total_minutes(user_id, year)
-        m1, m2, m3 = st.columns(3)
-        m1.metric(f"Minutes listened in {year}", f"{minutes:,}")
-        days_in_year = 366 if calendar.isleap(year) else 365
-        if year == today.year:
-            # same maths as eoy_projection: daily average x days in the year
-            daily = minutes / today.timetuple().tm_yday
-            m2.metric("Projected by Dec 31", f"{round(daily * days_in_year):,}")
-        else:
-            daily = minutes / days_in_year  # a finished year has nothing to project
-            m2.metric("Hours listened", f"{minutes / 60:,.0f}")
-        m3.metric("Daily average", f"{daily / 60:.2f} h")
+        label("Playlist")
+        link = st.text_input("Playlist link or ID", placeholder="https://open.spotify.com/playlist/...")
+        d1, d2 = st.columns(2)
+        how_many = d1.number_input("Songs to suggest", min_value=1, max_value=50, value=5, step=1)
+        min_age = d2.number_input("Skip songs added in the last (days)", min_value=0, max_value=365, value=30, step=1)
 
-        months = get_monthly_minutes(user_id, year)  # ("2026-01", minutes) pairs
-        if months:
-            label("Minutes per month")
-            st.bar_chart(pd.DataFrame(months, columns=["Month", "Minutes"]), x="Month", y="Minutes", color=GREEN)
+        # a horizontal container puts its children side by side, each only as wide as it needs
+        problem = None  # errors are shown under the row instead of being squeezed into it
+        done = False
+        with st.container(horizontal=True, vertical_alignment="center"):
+            if st.button("Find least played"):
+                st.session_state.pop("removed", None)
+                pid = playlist_id_from(link)
+                if not pid:
+                    problem = "Paste a playlist link first."
+                else:
+                    try:
+                        found = with_retry(least_played, client, user_id, pid, limit=int(how_many), min_age_days=int(min_age))
+                        # nonce = a fresh number per search, used in the widget keys below,
+                        # so ticks from an older search can never carry over to this one
+                        st.session_state["removal"] = {
+                            "pid": pid,
+                            "cands": found,
+                            "covers": cover_urls([c[0] for c in found], client),
+                            "nonce": datetime.now().timestamp(),
+                        }
+                    except Exception as e:
+                        problem = f"Could not read that playlist. It has to be one you own. ({e})"
 
-        artists = get_top_artists(user_id, year)  # (artist, plays)
-        # top_tracks_between instead of top_tracks, because the covers need the track ID
-        songs = get_tracks_between(user_id, *year_range(year), limit=10)
-        trend_month = today.month if year == today.year else 12
-        trends_title = "Where it's headed" if year == today.year else "How the year ended"
-        before_label = calendar.month_abbr[previous_month(year, trend_month)[1]]
-        now_label = calendar.month_abbr[trend_month]
-        trends = get_artist_trends(user_id, year, trend_month)
-        trends_note = f"Plays per artist, {before_label} compared with {now_label}"
-        heat_range = year_range(year)
-    elif period == "Monthly":
-        year = v2.selectbox("Year", years) # year dropdown since month uses it
-        month = v3.selectbox(
-            "Month",
-            list(range(1, 13)),
-            index=today.month - 1,
-            format_func=lambda m: calendar.month_name[m],  # shows "November" but returns 11
-        )
-        minutes = int(dict(get_monthly_minutes(user_id, year)).get(f"{year}-{month:02}", 0))
-        # a month still in progress is averaged over the days so far
-        if (year, month) == (today.year, today.month):
-            days = today.day
-        else:
-            days = calendar.monthrange(year, month)[1]
-        m1, m2, m3 = st.columns(3)
-        m1.metric(f"Minutes in {calendar.month_name[month]}", f"{minutes:,}")
-        m2.metric("Hours listened", f"{minutes / 60:,.0f}")
-        m3.metric("Daily average", f"{minutes / days / 60:.2f} h")
+            removal = st.session_state.get("removal")
+            cands = removal["cands"] if removal else []  # (track_id, name, artist, plays, added_at)
+            nonce = removal["nonce"] if removal else 0
 
-        artists = get_artists_plays(user_id, year, month)[:10]
-        songs = get_tracks_between(user_id, *month_range(year, month), limit=10)
-        trend_month = month
-        trends_title = "Where it's headed"
-        before_label = calendar.month_abbr[previous_month(year, trend_month)[1]]
-        now_label = calendar.month_abbr[trend_month]
-        trends = get_artist_trends(user_id, year, trend_month)
-        trends_note = f"Plays per artist, {before_label} compared with {now_label}"
-        heat_range = month_range(year, month)
-    elif period == "Weekly":
-        day = v3.date_input("Any day in the week", value=today)
-        start, end = week_range(day)  # UTC text for the queries
-        monday = day - timedelta(days=day.weekday())  # the same Monday, as a date, for the chart
+            # The ticks are drawn further down, but their values already sit in session_state
+            # from the last click. Reading them here lets the button above the list show the count.
+            to_remove = [c[0] for i, c in enumerate(cands) if st.session_state.get(f"rm_{nonce}_{i}", True)]
 
-        # a week still in progress is averaged over the days so far
-        if monday <= today < monday + timedelta(days=7):
-            days = today.weekday() + 1  # Monday is 0, so add 1 to count it
-        else:
-            days = 7
+            if cands:
+                # the button stays disabled until this is ticked: the UI version of your y/n question
+                sure = st.checkbox(f"Yes, remove {len(to_remove)} songs from this playlist", key=f"sure_{nonce}")
+                if st.button("Remove selected songs", type="primary", disabled=not (sure and to_remove)):
+                    try:
+                        backup_path = with_retry(backup_playlist, client, removal["pid"], str(BACKUP_DIR/user_id))
+                        with_retry(remove_tracks, client, removal["pid"], to_remove)
+                        st.session_state["removed"] = (len(to_remove), str(backup_path))
+                        st.session_state.pop("removal", None)
+                        done = True
+                    except Exception as e:
+                        problem = f"Spotify refused the request: {e}"
+        if done:
+            st.rerun()  # kept outside the try: rerun works by raising an exception
+        if problem:
+            st.error(problem)
 
-        minutes = int(get_minutes_between(user_id, start, end))
-        m1, m2, m3 = st.columns(3)
-        m1.metric(f"Minutes, week of {monday:%b %d}", f"{minutes:,}")
-        m2.metric("Hours listened", f"{minutes / 60:,.1f}")
-        m3.metric("Daily average", f"{minutes / days / 60:.2f} h")
+        if cands:
+            st.caption("A backup of the playlist is saved before anything is removed.")
 
-        by_day = dict(get_daily_minutes(user_id, start, end))  # {"2026-11-16": 245.0, ...}
-        week = []
-        for i in range(7):
-            key = (monday + timedelta(days=i)).isoformat()  # same text format as the dict's keys
-            week.append((key, by_day.get(key, 0)))  # 0 for a day with no plays
-        label("Minutes per day")
-        st.bar_chart(pd.DataFrame(week, columns=["Day", "Minutes"]), x="Day", y="Minutes", color=GREEN)
+            label("Least played")
+            widths = [7, 1, 1.6, 1]  # track, plays, added, remove
+            h1, h2, h3, h4 = st.columns(widths)
+            h1.markdown('<div class="aw-th">Track</div>', unsafe_allow_html=True)
+            h2.markdown('<div class="aw-th">Plays</div>', unsafe_allow_html=True)
+            h3.markdown('<div class="aw-th">Added</div>', unsafe_allow_html=True)
+            h4.markdown('<div class="aw-th">Remove</div>', unsafe_allow_html=True)
+            for i, (track_id, track, artist, plays, added) in enumerate(cands):
+                r1, r2, r3, r4 = st.columns(widths, vertical_alignment="center")
+                r1.markdown(
+                    f'<div class="aw-track">{cover_tag(removal["covers"].get(track_id))}'
+                    f'<div style="min-width:0"><div class="aw-name">{esc(track)}</div>'
+                    f'<div class="aw-sm">{esc(artist)}</div></div></div>',
+                    unsafe_allow_html=True,
+                )
+                r2.markdown(f"{plays:,}")
+                r3.markdown(added[:10])
+                # i is in the key because the same song can sit in a playlist twice
+                r4.checkbox("Remove", value=True, key=f"rm_{nonce}_{i}", label_visibility="collapsed")
+        elif removal:
+            st.info("No songs old enough to judge yet.")
 
-        artists = get_artists_between(user_id, start, end)[:10]
-        songs = get_tracks_between(user_id, start, end, limit=10)
-        trends = get_weekly_trends(user_id, day)
-        trends_title = "Where it's headed"
-        before_label = "Last week"
-        now_label = "This week"
-        trends_note = "Plays per artist, last week compared with this week"
-        heat_range = (start, end)
+    # ---------- view your data ----------
     else:
-        day = v3.date_input("Day", value=today)
-        start, end = day_range(day)  # UTC text for the queries
+        first_year = int(first_play[:4]) if first_play else today.year
+        years = list(range(today.year, first_year - 1, -1))  # newest first
 
-        minutes = int(get_minutes_between(user_id, start, end))
-        by_hour = dict(get_hourly_minutes(user_id, start, end))  # {9: 34.0, 10: 51.0, ...}
+        v1, v2, v3 = st.columns(3)
+        period = v1.radio("Period", ["Yearly", "Monthly", "Weekly", "Daily"], horizontal=True)
+        # st.caption("Daily plays feature coming soon.")
 
-        # the hour with the most minutes; a day with no plays has none
-        if by_hour:
-            peak = max(by_hour, key=by_hour.get)  # compares the hours by their minutes
-            peak_text = f"{peak:02}:00"  # 9 becomes "09:00"
+        if period == "Yearly":
+            year = v2.selectbox("Year", years) # year dropdown since year uses it
+            minutes = get_total_minutes(user_id, year)
+            m1, m2, m3 = st.columns(3)
+            m1.metric(f"Minutes listened in {year}", f"{minutes:,}")
+            days_in_year = 366 if calendar.isleap(year) else 365
+            if year == today.year:
+                # same maths as eoy_projection: daily average x days in the year
+                daily = minutes / today.timetuple().tm_yday
+                m2.metric("Projected by Dec 31", f"{round(daily * days_in_year):,}")
+            else:
+                daily = minutes / days_in_year  # a finished year has nothing to project
+                m2.metric("Hours listened", f"{minutes / 60:,.0f}")
+            m3.metric("Daily average", f"{daily / 60:.2f} h")
+
+            months = get_monthly_minutes(user_id, year)  # ("2026-01", minutes) pairs
+            if months:
+                label("Minutes per month")
+                st.bar_chart(pd.DataFrame(months, columns=["Month", "Minutes"]), x="Month", y="Minutes", color=GREEN)
+
+            artists = get_top_artists(user_id, year)  # (artist, plays)
+            # top_tracks_between instead of top_tracks, because the covers need the track ID
+            songs = get_tracks_between(user_id, *year_range(year), limit=10)
+            trend_month = today.month if year == today.year else 12
+            trends_title = "Where it's headed" if year == today.year else "How the year ended"
+            before_label = calendar.month_abbr[previous_month(year, trend_month)[1]]
+            now_label = calendar.month_abbr[trend_month]
+            trends = get_artist_trends(user_id, year, trend_month)
+            trends_note = f"Plays per artist, {before_label} compared with {now_label}"
+            heat_range = year_range(year)
+        elif period == "Monthly":
+            year = v2.selectbox("Year", years) # year dropdown since month uses it
+            month = v3.selectbox(
+                "Month",
+                list(range(1, 13)),
+                index=today.month - 1,
+                format_func=lambda m: calendar.month_name[m],  # shows "November" but returns 11
+            )
+            minutes = int(dict(get_monthly_minutes(user_id, year)).get(f"{year}-{month:02}", 0))
+            # a month still in progress is averaged over the days so far
+            if (year, month) == (today.year, today.month):
+                days = today.day
+            else:
+                days = calendar.monthrange(year, month)[1]
+            m1, m2, m3 = st.columns(3)
+            m1.metric(f"Minutes in {calendar.month_name[month]}", f"{minutes:,}")
+            m2.metric("Hours listened", f"{minutes / 60:,.0f}")
+            m3.metric("Daily average", f"{minutes / days / 60:.2f} h")
+
+            artists = get_artists_plays(user_id, year, month)[:10]
+            songs = get_tracks_between(user_id, *month_range(year, month), limit=10)
+            trend_month = month
+            trends_title = "Where it's headed"
+            before_label = calendar.month_abbr[previous_month(year, trend_month)[1]]
+            now_label = calendar.month_abbr[trend_month]
+            trends = get_artist_trends(user_id, year, trend_month)
+            trends_note = f"Plays per artist, {before_label} compared with {now_label}"
+            heat_range = month_range(year, month)
+        elif period == "Weekly":
+            day = v3.date_input("Any day in the week", value=today)
+            start, end = week_range(day)  # UTC text for the queries
+            monday = day - timedelta(days=day.weekday())  # the same Monday, as a date, for the chart
+
+            # a week still in progress is averaged over the days so far
+            if monday <= today < monday + timedelta(days=7):
+                days = today.weekday() + 1  # Monday is 0, so add 1 to count it
+            else:
+                days = 7
+
+            minutes = int(get_minutes_between(user_id, start, end))
+            m1, m2, m3 = st.columns(3)
+            m1.metric(f"Minutes, week of {monday:%b %d}", f"{minutes:,}")
+            m2.metric("Hours listened", f"{minutes / 60:,.1f}")
+            m3.metric("Daily average", f"{minutes / days / 60:.2f} h")
+
+            by_day = dict(get_daily_minutes(user_id, start, end))  # {"2026-11-16": 245.0, ...}
+            week = []
+            for i in range(7):
+                key = (monday + timedelta(days=i)).isoformat()  # same text format as the dict's keys
+                week.append((key, by_day.get(key, 0)))  # 0 for a day with no plays
+            label("Minutes per day")
+            st.bar_chart(pd.DataFrame(week, columns=["Day", "Minutes"]), x="Day", y="Minutes", color=GREEN)
+
+            artists = get_artists_between(user_id, start, end)[:10]
+            songs = get_tracks_between(user_id, start, end, limit=10)
+            trends = get_weekly_trends(user_id, day)
+            trends_title = "Where it's headed"
+            before_label = "Last week"
+            now_label = "This week"
+            trends_note = "Plays per artist, last week compared with this week"
+            heat_range = (start, end)
         else:
-            peak_text = "–"
+            day = v3.date_input("Day", value=today)
+            start, end = day_range(day)  # UTC text for the queries
 
-        m1, m2, m3 = st.columns(3)
-        m1.metric(f"Minutes on {day:%b %d}", f"{minutes:,}")
-        m2.metric("Hours listened", f"{minutes / 60:,.1f}")
-        m3.metric("Peak hour", peak_text)
+            minutes = int(get_minutes_between(user_id, start, end))
+            by_hour = dict(get_hourly_minutes(user_id, start, end))  # {9: 34.0, 10: 51.0, ...}
 
-        # all 24 hours, with 0 where nothing was played
-        hours = [(f"{hour:02}", by_hour.get(hour, 0)) for hour in range(24)]
-        label("Minutes per hour")
-        st.bar_chart(pd.DataFrame(hours, columns=["Hour", "Minutes"]), x="Hour", y="Minutes", color=GREEN)
+            # the hour with the most minutes; a day with no plays has none
+            if by_hour:
+                peak = max(by_hour, key=by_hour.get)  # compares the hours by their minutes
+                peak_text = f"{peak:02}:00"  # 9 becomes "09:00"
+            else:
+                peak_text = "–"
 
-        artists = get_artists_between(user_id, start, end)[:10]
-        songs = get_tracks_between(user_id, start, end, limit=10)
-        trends = get_daily_trends(user_id, day)
-        trends_title = "Where it's headed"
-        before_label = "Prev"
-        now_label = "Day"
-        trends_note = "Plays per artist, the day before compared with this day"
-        heat_range = None # since hourly chart alr covers it
+            m1, m2, m3 = st.columns(3)
+            m1.metric(f"Minutes on {day:%b %d}", f"{minutes:,}")
+            m2.metric("Hours listened", f"{minutes / 60:,.1f}")
+            m3.metric("Peak hour", peak_text)
+
+            # all 24 hours, with 0 where nothing was played
+            hours = [(f"{hour:02}", by_hour.get(hour, 0)) for hour in range(24)]
+            label("Minutes per hour")
+            st.bar_chart(pd.DataFrame(hours, columns=["Hour", "Minutes"]), x="Hour", y="Minutes", color=GREEN)
+
+            artists = get_artists_between(user_id, start, end)[:10]
+            songs = get_tracks_between(user_id, start, end, limit=10)
+            trends = get_daily_trends(user_id, day)
+            trends_title = "Where it's headed"
+            before_label = "Prev"
+            now_label = "Day"
+            trends_note = "Plays per artist, the day before compared with this day"
+            heat_range = None # since hourly chart alr covers it
 
 
 
-    a, b, c = st.columns(3)
-    with a:
-        card("Top artists", artists_html(artists))
-    with b:
-        card("Top songs", songs_html(songs, cover_urls([s[0] for s in songs], client)))
-    with c:
-        card(
-            trends_title,
-            f'<div class="aw-sm" style="margin-bottom:6px">{trends_note}</div>'
-            + trends_html(trends, before_label, now_label),
-        )
-    if heat_range:
-        label("When you listen")
-        st.altair_chart(heatmap_chart(heatmap_grid(get_heatmap_minutes(user_id, *heat_range))))
+        a, b, c = st.columns(3)
+        with a:
+            card("Top artists", artists_html(artists))
+        with b:
+            card("Top songs", songs_html(songs, cover_urls([s[0] for s in songs], client)))
+        with c:
+            card(
+                trends_title,
+                f'<div class="aw-sm" style="margin-bottom:6px">{trends_note}</div>'
+                + trends_html(trends, before_label, now_label),
+            )
+        if heat_range:
+            label("When you listen")
+            st.altair_chart(heatmap_chart(heatmap_grid(get_heatmap_minutes(user_id, *heat_range))))
