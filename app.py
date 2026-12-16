@@ -40,6 +40,7 @@ from stats import (
     hourly_minutes,
     daily_trends,
     heatmap_minutes,
+    skipped_songs,
 
 )
 
@@ -120,6 +121,7 @@ st.markdown(
 /* lists: every row and its header share one grid, so the columns line up */
 .aw-row {{ display: grid; gap: 12px; align-items: center; padding: 8px 4px; border-bottom: 1px solid #282828; }}
 .aw-songs {{ grid-template-columns: 28px 40px minmax(0, 1fr) 64px; }}
+.aw-skips {{ grid-template-columns: 28px 40px minmax(0, 1fr) 84px; }}  /* same as songs, with a wider last column */
 .aw-artists {{ grid-template-columns: 28px minmax(0, 1fr) 64px; }}
 .aw-trends {{ grid-template-columns: minmax(0, 1fr) 44px 44px 60px; }}
 .aw-th {{ font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #B3B3B3; }}
@@ -165,6 +167,21 @@ def songs_html(rows, covers):
             f'<div class="aw-row aw-songs"><span class="aw-num">{i}</span>{cover_tag(covers.get(track_id))}'
             f'<div style="min-width:0"><div class="aw-name">{esc(track)}</div><div class="aw-sm">{esc(artist)}</div></div>'
             f'<span class="aw-num">{plays:,}</span></div>'
+        )
+    return "".join(out)
+
+
+def skipped_html(rows, covers):
+    out = [
+        '<div class="aw-row aw-skips aw-th"><span class="aw-num">#</span><span></span>'
+        '<span>Track</span><span class="aw-num">Skipped</span></div>'
+    ]
+    for i, (track_id, track, artist, skips, plays, rate) in enumerate(rows, start=1):
+        out.append(
+            f'<div class="aw-row aw-skips"><span class="aw-num">{i}</span>{cover_tag(covers.get(track_id))}'
+            f'<div style="min-width:0"><div class="aw-name">{esc(track)}</div><div class="aw-sm">{esc(artist)}</div></div>'
+            # the percentage is the headline; "11 of 13" underneath shows what it's based on
+            f'<div class="aw-num">{rate:.0f}%<div class="aw-sm">{skips:,} of {plays:,}</div></div></div>'
         )
     return "".join(out)
 
@@ -281,6 +298,7 @@ get_weekly_trends = cache(weekly_trends)
 get_hourly_minutes = cache(hourly_minutes)
 get_daily_trends = cache(daily_trends)
 get_heatmap_minutes = cache(heatmap_minutes)
+get_skipped_songs = cache(skipped_songs)
 
 @st.cache_data(ttl=300)
 def library_stats(user_id):
@@ -991,6 +1009,7 @@ with slot.container():
             trends = get_artist_trends(user_id, year, trend_month)
             trends_note = f"Plays per artist, {before_label} compared with {now_label}"
             heat_range = year_range(year)
+            skip_range, skip_min = year_range(year), 10
         elif period == "Monthly":
             year = v2.selectbox("Year", years) # year dropdown since month uses it
             month = v3.selectbox(
@@ -1019,6 +1038,7 @@ with slot.container():
             trends = get_artist_trends(user_id, year, trend_month)
             trends_note = f"Plays per artist, {before_label} compared with {now_label}"
             heat_range = month_range(year, month)
+            skip_range, skip_min = month(year, month), 5
         elif period == "Weekly":
             day = v3.date_input("Any day in the week", value=today)
             start, end = week_range(day)  # UTC text for the queries
@@ -1052,6 +1072,7 @@ with slot.container():
             now_label = "This week"
             trends_note = "Plays per artist, last week compared with this week"
             heat_range = (start, end)
+            skip_range, skip_min = (start, end), 3
         else:
             day = v3.date_input("Day", value=today)
             start, end = day_range(day)  # UTC text for the queries
@@ -1084,6 +1105,7 @@ with slot.container():
             now_label = "Day"
             trends_note = "Plays per artist, the day before compared with this day"
             heat_range = None # since hourly chart alr covers it
+            skip_range, skip_min = (start, end), 2
 
 
 
@@ -1098,6 +1120,14 @@ with slot.container():
                 f'<div class="aw-sm" style="margin-bottom:6px">{trends_note}</div>'
                 + trends_html(trends, before_label, now_label),
             )
+        skipped = get_skipped_songs(user_id, *skip_range, min_plays=skip_min)
+        d, _, _ = st.columns(3)  # one card wide, lined up under Top artists
+        with d:
+            if skipped:
+                card("Most skipped", skipped_html(skipped, cover_urls([s[0] for s in skipped], client)))
+            else:
+                card("Most skipped", '<div class="aw-sm">Not enough plays in this period to rank skips.</div>')
+
         if heat_range:
             label("When you listen")
             st.altair_chart(heatmap_chart(heatmap_grid(get_heatmap_minutes(user_id, *heat_range))))
