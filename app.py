@@ -738,7 +738,7 @@ if show_setup:
                 "2. Give it any name and description, tick **Web API**, and paste this as the **Redirect URI**:"
             )
             st.code(spotify_auth.REDIRECT_URI, language=None)  # st.code comes with a copy button
-            st.markdown("3. Save the app, open its settings and copy the **Client ID** into the box below.")
+            st.markdown("3. Save the app, open its settings and copy the **Client ID** into the box below. Not the Client secret, which looks the same.")
             typed = st.text_input("Client ID", key=f"client_id_{user_id}", placeholder="32 letters and numbers")
             if st.button("Save Client ID", disabled=not typed):
                 if spotify_auth.valid_client_id(typed):
