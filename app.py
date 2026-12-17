@@ -519,8 +519,9 @@ read_only = user_id == DEMO  # the demo can be looked at but not changed
 init_db(user_id)  # creates this user's database file the first time they show up
 
 # the Spotify connection this user's actions go through, or None when they have none
+cover_client = client
 if read_only:
-    client = None
+    cover_client = spotify_auth.client_for(OWNER)
 elif uses_env:
     client = sp if token_file().exists() else None  # your own user keeps using the .env connection
 else:
@@ -839,7 +840,7 @@ with slot.container():
                     # session_state survives reruns; a normal variable would be gone on the next click
                     st.session_state["create_preview"] = {
                         "rows": rows,
-                        "covers": cover_urls([r[0] for r in rows], client),
+                        "covers": cover_urls([r[0] for r in rows], cover_client),
                         "name": f"Top {len(rows)} · {start.isoformat()} to {end.isoformat()}",
                     }
 
@@ -914,7 +915,7 @@ with slot.container():
                         st.session_state["removal"] = {
                             "pid": pid,
                             "cands": found,
-                            "covers": cover_urls([c[0] for c in found], client),
+                            "covers": cover_urls([c[0] for c in found], cover_client),
                             "nonce": datetime.now().timestamp(),
                         }
                     except Exception as e:
@@ -1114,10 +1115,10 @@ with slot.container():
         # row 1: the two song cards side by side
         a, b = st.columns(2)
         with a:
-            card("Top songs", songs_html(songs, cover_urls([s[0] for s in songs], client)))
+            card("Top songs", songs_html(songs, cover_urls([s[0] for s in songs], cover_client)))
         with b:
             if skipped:
-                card("Most skipped", skipped_html(skipped, cover_urls([s[0] for s in skipped], client)))
+                card("Most skipped", skipped_html(skipped, cover_urls([s[0] for s in skipped], cover_client)))
             else:
                 card("Most skipped", '<div class="aw-sm">Not enough plays in this period to rank skips.</div>')
 
