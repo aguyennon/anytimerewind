@@ -113,7 +113,7 @@ st.markdown(
 .st-key-aw_setup_nav button p {{ font-size: 17px; font-weight: 700; }}
 /* the demo switch: a larger, pill-shaped box so it's the first thing people notice */
 .st-key-aw_demo_toggle {{ zoom: 1.4; width: fit-content; background: #181818; border: 1px solid {GREEN}; border-radius: 999px; padding: 8px 20px; }}
-.st-key-aw_demo_toggle label p {{ font-weight: 700; }}
+.st-key-aw_demo_toggle label p {{ font-weight: 600; }}
 .aw-setup-title {{ font-size: 34px; font-weight: 800; line-height: 1.2; margin: 8px 0 32px; }}
 
 /* contact links: pinned to the bottom left, one per line */
