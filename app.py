@@ -609,10 +609,12 @@ with st.sidebar:
             unsafe_allow_html=True,
         )
 
-    if AUTH_ON and signed_in:
-        st.toggle("View with demo data", key="as_demo")
 
 # ---------- header ----------
+if AUTH_ON and signed_in:
+    with st.container(key"aw_demo_toggle"):
+        st.toggle("View with demo data", key="as_demo")
+
 st.markdown(
     f'<div class="aw-head"><div class="aw-title" role="heading" aria-level="1">{APP_NAME}</div>'
     f'{img_tag("aw-circle.png", 48)}</div><p class="aw-sub">Work with your data</p>'
