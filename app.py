@@ -429,18 +429,6 @@ def privacy_page():
         st.markdown(f"#### Questions\nWrite to [{contact}](mailto:{contact}).")
 
 
-def view_demo(user_id):
-    close_setup(user_id)
-    if AUTH_ON:
-        st.session_state["as_demo"] = True  # stay signed in, just look at the demo for now
-    else:
-        st.session_state["viewer"] = DEMO  # changing the dropdown's stored value switches the user
-
-
-def leave_demo():
-    st.session_state["as_demo"] = False
-
-
 def auth_configured():
     # sign-in is switched on by an [auth] section in .streamlit/secrets.toml
     try:
@@ -621,6 +609,9 @@ with st.sidebar:
             unsafe_allow_html=True,
         )
 
+    if AUTH_ON and signed_in:
+        st.toggle("View with demo data", key="as_demo")
+
 # ---------- header ----------
 st.markdown(
     f'<div class="aw-head"><div class="aw-title" role="heading" aria-level="1">{APP_NAME}</div>'
@@ -646,9 +637,7 @@ if read_only:
     if AUTH_ON and not signed_in:
         banner += " Sign in to load your own history."
     st.info(banner)
-    if AUTH_ON and signed_in:
-        st.button("Back to my data", type="primary", on_click=leave_demo)
-    elif AUTH_ON:
+    if AUTH_ON and not signed_in:
         st.button("Use my own data", type="primary", on_click=st.login)  # signing in is the first step
 
 # ---------- setup page ----------
@@ -664,8 +653,7 @@ show_setup = st.session_state.get(f"show_setup_{user_id}", total_plays == 0) and
 if show_setup:
         # the way out sits at the top, so nobody has to scroll past the whole page to leave it
     with st.container(horizontal=True, key="aw_setup_nav"):
-        st.button("Back to the app" if total_plays else "Skip for now", on_click=close_setup, args=(user_id,))
-        st.button("See the demo instead", on_click=view_demo, args=(user_id,))
+                st.button("Back to Main Grid", on_click=close_setup, args=(user_id,))
     st.markdown(
         f'<div class="aw-setup-title" role="heading" aria-level="2">To get full access to {APP_NAME} and its features</div>',
         unsafe_allow_html=True,
