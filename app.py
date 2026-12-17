@@ -130,7 +130,7 @@ st.markdown(
 .aw-sm {{ font-size: 13px; color: #B3B3B3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
 .aw-cover {{ width: 40px; height: 40px; border-radius: 4px; background: #282828; display: block; object-fit: cover; }}
 .aw-track {{ display: flex; align-items: center; gap: 12px; min-width: 0; }}
-.aw-card {{ background: #181818; border-radius: 16px; padding: 18px 22px; }}
+.aw-card {{ background: #181818; border-radius: 16px; padding: 18px 22px; margin-bottom: 24px; }} 
 .aw-card h3 {{ margin: 0 0 6px; padding: 0; font-size: 18px; }}
 </style>
 """,
@@ -1109,7 +1109,7 @@ with slot.container():
 
 
 
-        skipped = get_most_skipped(user_id, *skip_range, min_plays=skip_min)
+        skipped = get_skipped_songs(user_id, *skip_range, min_plays=skip_min)
 
         # row 1: the two song cards side by side
         a, b = st.columns(2)
