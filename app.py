@@ -519,14 +519,18 @@ read_only = user_id == DEMO  # the demo can be looked at but not changed
 init_db(user_id)  # creates this user's database file the first time they show up
 
 # the Spotify connection this user's actions go through, or None when they have none
-cover_client = client
 if read_only:
-    cover_client = spotify_auth.client_for(OWNER)
+    client = None  # the demo can never create or edit playlists
 elif uses_env:
     client = sp if token_file().exists() else None  # your own user keeps using the .env connection
 else:
     client = spotify_auth.client_for(user_id)  # everyone else connects through their own Client ID
 can_use_spotify = client is not None
+
+# covers are fetched through whoever is connected; the demo borrows the owner's connection for pictures only
+cover_client = client
+if read_only:
+    cover_client = spotify_auth.client_for(OWNER)  # None until you've connected on this server
 
 total_plays, first_play, last_play = library_stats(user_id)
 today = date.today()
@@ -1039,7 +1043,7 @@ with slot.container():
             trends = get_artist_trends(user_id, year, trend_month)
             trends_note = f"Plays per artist, {before_label} compared with {now_label}"
             heat_range = month_range(year, month)
-            skip_range, skip_min = month(year, month), 5
+            skip_range, skip_min = month_range(year, month), 5
         elif period == "Weekly":
             day = v3.date_input("Any day in the week", value=today)
             start, end = week_range(day)  # UTC text for the queries
