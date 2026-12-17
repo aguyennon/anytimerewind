@@ -612,7 +612,7 @@ with st.sidebar:
 
 # ---------- header ----------
 if AUTH_ON and signed_in:
-    with st.container(key"aw_demo_toggle"):
+    with st.container(key="aw_demo_toggle"):
         st.toggle("View with demo data", key="as_demo")
 
 st.markdown(
