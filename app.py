@@ -1109,24 +1109,28 @@ with slot.container():
 
 
 
-        a, b, c = st.columns(3)
+        skipped = get_most_skipped(user_id, *skip_range, min_plays=skip_min)
+
+        # row 1: the two song cards side by side
+        a, b = st.columns(2)
         with a:
-            card("Top artists", artists_html(artists))
-        with b:
             card("Top songs", songs_html(songs, cover_urls([s[0] for s in songs], client)))
+        with b:
+            if skipped:
+                card("Most skipped", skipped_html(skipped, cover_urls([s[0] for s in skipped], client)))
+            else:
+                card("Most skipped", '<div class="aw-sm">Not enough plays in this period to rank skips.</div>')
+
+        # row 2: the two artist cards side by side
+        c, d = st.columns(2)
         with c:
+            card("Top artists", artists_html(artists))
+        with d:
             card(
                 trends_title,
                 f'<div class="aw-sm" style="margin-bottom:6px">{trends_note}</div>'
                 + trends_html(trends, before_label, now_label),
             )
-        skipped = get_skipped_songs(user_id, *skip_range, min_plays=skip_min)
-        d, _, _ = st.columns(3)  # one card wide, lined up under Top artists
-        with d:
-            if skipped:
-                card("Most skipped", skipped_html(skipped, cover_urls([s[0] for s in skipped], client)))
-            else:
-                card("Most skipped", '<div class="aw-sm">Not enough plays in this period to rank skips.</div>')
 
         if heat_range:
             label("When you listen")
