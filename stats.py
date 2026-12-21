@@ -207,6 +207,25 @@ def skipped_songs(user_id, start_date, end_date, min_plays=10, limit=10):
         )
         return cursor.fetchall()
 
+
+def forgotten_favs(user_id, last_date, min_plays=10, limit=10):
+    with get_connection(user_id) as conn:
+        cursor = conn.execute(
+            f"""
+            SELECT track_id, track_name, artist_name,
+                COUNT(*) AS plays,                          -- how many times you really listened to it
+                MAX(played_at) AS last_played               -- the most recent of those plays
+            FROM plays
+            WHERE {GENUINE_LISTEN}                             -- ignore plays under 30 seconds, as the other stats do
+            GROUP BY track_id
+            HAVING COUNT(*) >= ? AND MAX(played_at) < ?        -- played enough to count as a favourite, and not since the cutoff
+            ORDER BY plays DESC
+            LIMIT ?
+            """,
+            (min_plays, last_date, limit)
+        )
+        return cursor.fetchall()
+
     
 
 def _local_to_utc(day): # helper for year and month ranges
@@ -326,8 +345,8 @@ def daily_trends(user_id, day, minimum_plays=2):
 
 
 # main block
-if __name__ == "__main__":
-    rows = skipped_songs("alexis", _local_to_utc("2026-01-01"), _local_to_utc("2026-12-01"))
+if __name__ == "__main__":  # only runs for "python stats.py"
+    rows = forgotten_favs("alexis", _local_to_utc("2025-12-10"))  # anything not played in the last year
     for row in rows:
         print(row)
     '''
