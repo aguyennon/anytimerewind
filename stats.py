@@ -227,6 +227,36 @@ def forgotten_favs(user_id, last_date, min_plays=10, limit=10):
         return cursor.fetchall()
     
 
+def song_obsessions(user_id, min_plays=10):
+    with get_connection(user_id) as conn:
+        cursor = conn.execute(
+            f"""
+            SELECT track_id, track_name, artist_name,
+                date(played_at, 'localtime') AS day,     -- the calendar day, in your time zone
+                COUNT(*) AS plays                         -- how many times you played this song on that day
+            FROM plays
+            WHERE {GENUINE_LISTEN}
+            GROUP BY track_id, day                           -- one row per song per day
+            HAVING COUNT(*) >= ?                             -- only days where you played it at least this many times
+            ORDER BY plays DESC                              -- biggest binge first
+            """,
+            (min_plays,)
+        )
+        rows = cursor.fetchall()
+
+    limit = 10
+    collected_songs = set()
+    row_list = []
+    for row in rows:
+        if row[0] not in collected_songs:
+            row_list.append(row)
+        collected_songs.add(row[0])
+        if len(row_list) == limit:
+            return row_list
+
+    return row_list
+
+
 def _local_to_utc(day): # helper for year and month ranges
     local_midnight = datetime.strptime(day, "%Y-%m-%d").astimezone()
     return local_midnight.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -344,10 +374,11 @@ def daily_trends(user_id, day, minimum_plays=2):
 
 
 # main block
-if __name__ == "__main__":  # only runs for "python stats.py"
-    rows = forgotten_favs("alexis", _local_to_utc("2025-12-10"))  # anything not played in the last year
-    for row in rows:
-        print(row)
+if __name__ == "__main__":
+    print(song_obsessions("alexis"))
+        
+
+
     '''
     print(weekly_trends(date.today() - timedelta(days=7)))
     year = date.today().year
