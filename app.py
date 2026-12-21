@@ -41,6 +41,7 @@ from stats import (
     daily_trends,
     heatmap_minutes,
     skipped_songs,
+    forgotten_favs,
 
 )
 
@@ -189,6 +190,20 @@ def skipped_html(rows, covers):
     return "".join(out)
 
 
+def forgotten_html(rows, covers):
+    out = [
+        '<div class="aw-row aw-skips aw-th"><span class="aw-num">#</span><span></span>'
+        '<span>Track</span><span class="aw-num">Plays</span></div>'
+    ]
+    for i, (track_id, track, artist, plays, last_played) in enumerate(rows, start=1):
+        last = datetime.fromisoformat(last_played).astimezone().strftime("%b %Y")  # "2023-03-27T00:00:53Z" becomes "Mar 2023"
+        out.append(
+            f'<div class="aw-row aw-skips"><span class="aw-num">{i}</span>{cover_tag(covers.get(track_id))}'
+            f'<div style="min-width:0"><div class="aw-name">{esc(track)}</div><div class="aw-sm">{esc(artist)}</div></div>'
+            f'<div class="aw-num">{plays:,}<div class="aw-sm">last {last}</div></div></div>'
+        )
+    return "".join(out)
+
 def artists_html(rows):
     # rows = (artist, plays)
     out = [
@@ -302,6 +317,7 @@ get_hourly_minutes = cache(hourly_minutes)
 get_daily_trends = cache(daily_trends)
 get_heatmap_minutes = cache(heatmap_minutes)
 get_skipped_songs = cache(skipped_songs)
+get_forgotten_favs = cache(forgotten_favs)
 
 @st.cache_data(ttl=300)
 def library_stats(user_id):
@@ -1129,6 +1145,23 @@ with slot.container():
                 f'<div class="aw-sm" style="margin-bottom:6px">{trends_note}</div>'
                 + trends_html(trends, before_label, now_label),
             )
+
+        # "a year ago" is counted back from your latest play, not from today, because an export is always a bit out of date
+        newest = datetime.fromisoformat(last_play).astimezone().date() if last_play else today
+        cutoff_day = newest - timedelta(days=365)
+        forgotten = get_forgotten(user_id, _local_to_utc(cutoff_day.isoformat()))
+
+        # row 3: forgotten favourites on the left; the right side is free for the next card
+        e, f = st.columns(2)
+        with e:
+            if forgotten:
+                card(
+                    "Forgotten favourites",
+                    f'<div class="aw-sm" style="margin-bottom:6px">Songs you played a lot and not once since {cutoff_day:%b %Y}</div>'
+                    + forgotten_html(forgotten, cover_urls([r[0] for r in forgotten], cover_client)),
+                )
+            else:
+                card("Forgotten favourites", '<div class="aw-sm">Nothing yet. This needs more than a year of history.</div>')
 
         if heat_range:
             label("When you listen")

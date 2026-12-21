@@ -225,7 +225,6 @@ def forgotten_favs(user_id, last_date, min_plays=10, limit=10):
             (min_plays, last_date, limit)
         )
         return cursor.fetchall()
-
     
 
 def _local_to_utc(day): # helper for year and month ranges
