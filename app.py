@@ -630,9 +630,13 @@ with st.sidebar:
 
 
 # ---------- header ----------
-if AUTH_ON and signed_in:
-    with st.container(key="aw_demo_toggle"):
-        st.toggle("View with demo data", key="as_demo")
+if AUTH_ON:
+    with st.container(key="aw_demo_toggle"):  # the key gives this box a CSS class, used to enlarge it
+        if signed_in:
+            st.toggle("View with demo data", key="as_demo")  # flips between your data and the demo
+        else:
+            # not signed in: the demo is all there is, so the switch starts on; turning it off starts Google sign-in
+            st.toggle("View with demo data", value=True, key="demo_signed_out", on_change=st.login)
 
 st.markdown(
     f'<div class="aw-head"><div class="aw-title" role="heading" aria-level="1">{APP_NAME}</div>'
@@ -656,7 +660,7 @@ if read_only:
         span = f"{first_month} to {last_month}"
     banner = f"You're viewing the demo: Alexis's real listening history, {span}. It's read-only, so creating and editing playlists is switched off."
     if AUTH_ON and not signed_in:
-        banner += " Sign in to load your own history."
+        banner += " Switch off View with demo data to sign in and load your own."
     st.info(banner)
     if AUTH_ON and not signed_in:
         st.button("Use my own data", type="primary", on_click=st.login)  # signing in is the first step
