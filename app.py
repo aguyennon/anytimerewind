@@ -1196,7 +1196,7 @@ with slot.container():
                 card("Forgotten favourites", '<div class="aw-sm">Nothing yet. This needs more than a year of history.</div>')
         
         with f:
-            obsessions = get_obsessions(user_id)  # all-time, so it doesn't change with the period
+            obsessions = get_song_obsessions(user_id)  # all-time, so it doesn't change with the period
             if obsessions:
                 card(
                     "Song obsessions",
