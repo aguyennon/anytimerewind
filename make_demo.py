@@ -1,7 +1,7 @@
 from db import DEMO, OWNER, db_path, get_connection, init_db
 from stats import _local_to_utc
 
-START = "2025-01-01"  # first day included
+START = "2023-01-01"  # first day included
 END = "2026-12-01"    # first day NOT included, so this keeps everything through November 30
 
 
