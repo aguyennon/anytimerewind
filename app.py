@@ -42,7 +42,7 @@ from stats import (
     heatmap_minutes,
     skipped_songs,
     forgotten_favs,
-
+    song_obsessions,
 )
 
 ASSETS = Path(__file__).parent / "assets"  # folder holding the two logo files
@@ -126,6 +126,7 @@ st.markdown(
 .aw-row {{ display: grid; gap: 12px; align-items: center; padding: 8px 4px; border-bottom: 1px solid #282828; }}
 .aw-songs {{ grid-template-columns: 28px 40px minmax(0, 1fr) 64px; }}
 .aw-skips {{ grid-template-columns: 28px 40px minmax(0, 1fr) 84px; }}  /* same as songs, with a wider last column */
+.aw-obs {{ grid-template-columns: 28px 40px minmax(0, 1fr) 110px; }}  /* last column wide enough for a full date */
 .aw-artists {{ grid-template-columns: 28px minmax(0, 1fr) 64px; }}
 .aw-trends {{ grid-template-columns: minmax(0, 1fr) 44px 44px 60px; }}
 .aw-th {{ font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #B3B3B3; }}
@@ -203,6 +204,23 @@ def forgotten_html(rows, covers):
             f'<div class="aw-num">{plays:,}<div class="aw-sm">last {last}</div></div></div>'
         )
     return "".join(out)
+
+
+def obsessions_html(rows, covers):
+    # rows = (track_id, name, artist, day, plays), biggest day first
+    out = [
+        '<div class="aw-row aw-obs aw-th"><span class="aw-num">#</span><span></span>'
+        '<span>Track</span><span class="aw-num">In one day</span></div>'
+    ]
+    for i, (track_id, track, artist, day, plays) in enumerate(rows, start=1):
+        when = date.fromisoformat(day).strftime("%b %d, %Y")  # "2022-08-11" becomes "Aug 11, 2022"
+        out.append(
+            f'<div class="aw-row aw-obs"><span class="aw-num">{i}</span>{cover_tag(covers.get(track_id))}'
+            f'<div style="min-width:0"><div class="aw-name">{esc(track)}</div><div class="aw-sm">{esc(artist)}</div></div>'
+            f'<div class="aw-num">{plays:,} plays<div class="aw-sm">{when}</div></div></div>'
+        )
+    return "".join(out)
+
 
 def artists_html(rows):
     # rows = (artist, plays)
@@ -318,6 +336,7 @@ get_daily_trends = cache(daily_trends)
 get_heatmap_minutes = cache(heatmap_minutes)
 get_skipped_songs = cache(skipped_songs)
 get_forgotten_favs = cache(forgotten_favs)
+get_song_obsessions = cache(song_obsessions)
 
 @st.cache_data(ttl=300)
 def library_stats(user_id):
@@ -1175,6 +1194,17 @@ with slot.container():
                 )
             else:
                 card("Forgotten favourites", '<div class="aw-sm">Nothing yet. This needs more than a year of history.</div>')
+        
+        with f:
+            obsessions = get_obsessions(user_id)  # all-time, so it doesn't change with the period
+            if obsessions:
+                card(
+                    "Song obsessions",
+                    '<div class="aw-sm" style="margin-bottom:6px">The most you\'ve played one song in a single day</div>'
+                    + obsessions_html(obsessions, cover_urls([r[0] for r in obsessions], cover_client)),
+                )
+            else:
+                card("Song obsessions", '<div class="aw-sm">No song played enough times in one day yet.</div>')
 
         if heat_range:
             label("When you listen")
