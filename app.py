@@ -1149,7 +1149,7 @@ with slot.container():
         # "a year ago" is counted back from your latest play, not from today, because an export is always a bit out of date
         newest = datetime.fromisoformat(last_play).astimezone().date() if last_play else today
         cutoff_day = newest - timedelta(days=365)
-        forgotten = get_forgotten(user_id, _local_to_utc(cutoff_day.isoformat()))
+        forgotten = get_forgotten_favs(user_id, _local_to_utc(cutoff_day.isoformat()))
 
         # row 3: forgotten favourites on the left; the right side is free for the next card
         e, f = st.columns(2)
