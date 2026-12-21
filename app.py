@@ -400,6 +400,11 @@ def close_setup(user_id):
     st.session_state[f"show_setup_{user_id}"] = False
 
 
+def open_setup_from_demo():
+    st.session_state["as_demo"] = False  # leave the demo
+    st.session_state[f"show_setup_{signed_in_user_id()}"] = True  # and open Setup for your own account
+
+
 def open_privacy():
     st.session_state["show_privacy"] = True
 
@@ -581,6 +586,10 @@ with st.sidebar:
 
     if not read_only:
         st.button("Setup", on_click=open_setup, args=(user_id,))
+    elif AUTH_ON and signed_in:
+        st.button("Setup", on_click=open_setup_from_demo)  # in the demo while signed in: leaves the demo and opens your Setup
+    elif AUTH_ON:
+        st.button("Setup", on_click=st.login)  # not signed in yet: Setup starts with signing in
 
     label("Your library")
     since = first_play[:4] if first_play else "–"
