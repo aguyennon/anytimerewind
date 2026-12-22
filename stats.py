@@ -227,7 +227,7 @@ def forgotten_favs(user_id, last_date, min_plays=10, limit=10):
         return cursor.fetchall()
     
 
-def song_obsessions(user_id, start_date, end_date, min_plays=10, limit=10):
+def song_obsessions(user_id, start_date, end_date, min_plays=3, limit=10):
     with get_connection(user_id) as conn:
         cursor = conn.execute(
             f"""
@@ -255,6 +255,24 @@ def song_obsessions(user_id, start_date, end_date, min_plays=10, limit=10):
             return row_list
 
     return row_list
+
+
+def yearly_summary(user_id):
+    with get_connection(user_id) as conn:
+        cursor = conn.execute(
+            f"""
+            SELECT strftime('%Y', played_at, 'localtime') AS year,
+                COUNT(*) AS plays,
+                CAST(ROUND(SUM(COALESCE(ms_played, duration_ms)) / 60000.0) AS INTEGER) AS minutes,   
+                MIN(date(played_at, 'localtime')) AS first_day,     
+                MAX(date(played_at, 'localtime')) AS last_day       
+            FROM plays
+            WHERE {GENUINE_LISTEN}                             
+            GROUP BY year
+            ORDER BY year DESC
+            """
+        )
+        return cursor.fetchall()  
 
 
 def _local_to_utc(day): # helper for year and month ranges

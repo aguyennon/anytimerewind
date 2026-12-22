@@ -14,7 +14,7 @@ import streamlit as st
 import altair as alt
 
 
-from db import DEMO, OWNER, SHARED, get_connection, init_db, save_many_plays, BACKUP_DIR
+from db import DEMO, OWNER, SHARED, get_connection, init_db, save_many_plays, BACKUP_DIR, import_log, record_import
 from make_demo import rebuild_demo
 from importer import ImportProblem, plays_from_upload
 from playlists import add_tracks, backup_playlist, create_playlist, least_played, remove_tracks
@@ -43,6 +43,7 @@ from stats import (
     skipped_songs,
     forgotten_favs,
     song_obsessions,
+    yearly_summary
 )
 
 ASSETS = Path(__file__).parent / "assets"  # folder holding the two logo files
@@ -337,6 +338,7 @@ get_heatmap_minutes = cache(heatmap_minutes)
 get_skipped_songs = cache(skipped_songs)
 get_forgotten_favs = cache(forgotten_favs)
 get_song_obsessions = cache(song_obsessions)
+get_yearly_summary = cache(yearly_summary)
 
 @st.cache_data(ttl=300)
 def library_stats(user_id):
@@ -717,6 +719,10 @@ if show_setup:
         st.markdown("#### 1. Upload your Spotify export")
         if total_plays:
             st.markdown(f"Loaded: **{total_plays:,} plays**. Upload a newer export any time to add what's missing.")
+            # what is stored, year by year, so a missing or half-imported year is easy to spot
+            summary = pd.DataFrame(get_yearly_summary(user_id), columns=["Year", "Plays", "Minutes", "From", "To"])
+            st.dataframe(summary, hide_index=True, width="stretch")
+            st.caption("Check the From and To dates. If a year stops early or is missing, upload that year's files again.")
         else:
             st.markdown("Not uploaded yet.")
         st.caption(
@@ -725,38 +731,53 @@ if show_setup:
             "It usually arrives by email within a few days."
         )
         st.link_button("Request your data from Spotify", "https://www.spotify.com/account/privacy/")
+        # the key changes after each import, which empties the box and frees the memory the files were using
+        upload_round = st.session_state.get("upload_round", 0)
         uploads = st.file_uploader(
             "The zip Spotify sent you, or the Streaming_History_Audio files inside it",
             type=["zip", "json"],
             accept_multiple_files=True,
+            key=f"uploads_{upload_round}",
         )
+        st.caption("If you still have the zip, upload that as it is. It's smaller and more reliable than the separate files.")
         imported = False
         if st.button("Import", type="primary", disabled=not uploads):  # nothing below runs until this is clicked
-            new, found, skipped, problems = 0, 0, 0, []
-            with st.spinner("Importing your history. A full export can take a minute."):
-                for upload in uploads:
-                    try:
-                        # plays_from_upload hands over one history file at a time; each is saved before the next is read
-                        for file_plays, file_skipped in plays_from_upload(upload.name, upload.getvalue()):
-                            new += save_many_plays(user_id, file_plays)  # duplicates are ignored, so re-uploading is safe
-                            found += len(file_plays)
-                            skipped += file_skipped
-                    except ImportProblem as e:
-                        problems.append(str(e))  # these messages are written to be shown as they are
+            new, found, skipped, files_done, problems = 0, 0, 0, 0, []
+            bar = st.progress(0.0, text="Starting the import...")
+            for number, upload in enumerate(uploads, start=1):
+                try:
+                    # plays_from_upload hands over one history file at a time; each is saved before the next is read
+                    for file_name, file_plays, file_skipped in plays_from_upload(upload.name, upload.getvalue()):
+                        bar.progress((number - 1) / len(uploads), text=f"Importing {file_name} ({number} of {len(uploads)})")
+                        file_new = save_many_plays(user_id, file_plays)  # duplicates are ignored, so re-uploading is safe
+                        record_import(user_id, file_name, len(file_plays), file_new)  # remembered, so Setup can list it
+                        new += file_new
+                        found += len(file_plays)
+                        skipped += file_skipped
+                        files_done += 1
+                except ImportProblem as e:
+                    problems.append(str(e))  # these messages are written to be shown as they are
+            bar.empty()  # remove the progress bar now that it's done
             for message in problems:
                 st.error(message)
             if found:
                 st.cache_data.clear()  # the cached stats were for the old data
                 st.session_state["import_msg"] = (
-                    f"Imported {new:,} new plays. {found - new:,} were already stored "
-                    f"and {skipped:,} podcast episodes or unnamed tracks were skipped."
+                    f"Imported {files_done} file{'s' if files_done != 1 else ''}: {new:,} new plays, {found - new:,} already stored, "
+                    f"{skipped:,} podcast episodes or unnamed tracks skipped. Check the table below against your years."
                 )
-                close_setup(user_id)
+                st.session_state["upload_round"] = upload_round + 1  # a fresh, empty upload box next time
+                open_setup(user_id)  # stay on Setup, so the per-year table is the next thing they see
                 imported = True
             elif not problems:
                 st.error("Those files had no songs in them.")
         if imported:
             st.rerun()  # kept outside any try: rerun works by raising an exception
+
+        log = import_log(user_id)
+        if log:
+            with st.expander(f"Files imported ({len(log)})"):
+                st.dataframe(pd.DataFrame(log, columns=["File", "Songs in file", "Imported (UTC)"]), hide_index=True, width="stretch")
 
     with right:
         st.markdown("#### 2. Add your own Spotify Client ID (optional)")
@@ -820,6 +841,7 @@ if show_setup:
         if st.button("Delete my data", disabled=is_owner or not sure):
             with get_connection(user_id) as conn:
                 conn.execute("DELETE FROM plays")
+                conn.execute("DELETE FROM imports")  # the list of imported files goes with them
             disconnect_spotify(user_id)  # the saved Spotify sign-in goes too
             shutil.rmtree(BACKUP_DIR / user_id, ignore_errors=True)  # and this user's playlist backups
             st.cache_data.clear()
@@ -1196,15 +1218,16 @@ with slot.container():
                 card("Forgotten favourites", '<div class="aw-sm">Nothing yet. This needs more than a year of history.</div>')
         
         with f:
-            obsessions = get_song_obsessions(user_id)  # all-time, so it doesn't change with the period
-            if obsessions:
-                card(
-                    "Song obsessions",
-                    '<div class="aw-sm" style="margin-bottom:6px">The most you\'ve played one song in a single day</div>'
-                    + obsessions_html(obsessions, cover_urls([r[0] for r in obsessions], cover_client)),
-                )
-            else:
-                card("Song obsessions", '<div class="aw-sm">No song played enough times in one day yet.</div>')
+            if period != "Daily":  # on the Daily view this would just repeat that day's top songs, so it's left out
+                obsessions = get_song_obsessions(user_id, *skip_range, min_plays=3)  # only binges inside the selected period
+                if obsessions:
+                    card(
+                        "Song obsessions",
+                        '<div class="aw-sm" style="margin-bottom:6px">The most you\'ve played one song in a single day</div>'
+                        + obsessions_html(obsessions, cover_urls([r[0] for r in obsessions], cover_client)),
+                    )
+                else:
+                    card("Song obsessions", '<div class="aw-sm">No song played enough times in one day in this period.</div>')
 
         if heat_range:
             label("When you listen")
