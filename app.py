@@ -748,7 +748,7 @@ if show_setup:
         st.caption("If you still have the zip, upload that as it is. It's smaller and more reliable than the separate files.")
         imported = False
         if st.button("Import", type="primary", disabled=not uploads):  # nothing below runs until this is clicked
-            new, found, other_found, skipped, files_done, problems = 0, 0, 0, 0, []
+            new, found, other_found, skipped, files_done, problems = 0, 0, 0, 0, 0, []
             bar = st.progress(0.0, text="Starting the import...")
             for number, upload in enumerate(uploads, start=1):
                 try:

@@ -69,10 +69,9 @@ def total_minutes(user_id, year):
     with get_connection(user_id) as conn:
         cursor = conn.execute(
             f"""
-            SELECT ROUND(SUM(COALESCE(ms_played, duration_ms)) / 60000.0)
-            FROM plays
+            SELECT ROUND(SUM(ms) / 60000.0)
+            FROM {LISTENING}
             WHERE played_at >= ? AND played_at < ?
-              AND {GENUINE_LISTEN}
             """,
             year_range(year),
         )
@@ -84,10 +83,9 @@ def minutes_between(user_id, start, end):
     with get_connection(user_id) as conn:
         cursor = conn.execute(
             f"""
-            SELECT ROUND(SUM(COALESCE(ms_played, duration_ms)) / 60000.0)
-            FROM plays
+            SELECT ROUND(SUM(ms) / 60000.0)
+            FROM {LISTENING}
             WHERE played_at >= ? AND played_at < ?
-                AND {GENUINE_LISTEN}
             """,
             (start, end)
         )
@@ -133,10 +131,9 @@ def monthly_minutes(user_id, year):
         cursor = conn.execute(
             f"""
             SELECT strftime('%Y-%m', played_at, 'localtime') AS month, 
-                ROUND(SUM(COALESCE(ms_played, duration_ms)) / 60000.0) AS minutes
-            FROM plays
+                ROUND(SUM(ms) / 60000.0) AS minutes
+            FROM {LISTENING}
             WHERE played_at >= ? AND played_at < ?
-                AND {GENUINE_LISTEN}
             GROUP BY month
             ORDER BY month;
             """,
@@ -150,10 +147,9 @@ def daily_minutes(user_id, start, end):
         cursor = conn.execute(
             f"""
             SELECT strftime('%Y-%m-%d', played_at, 'localtime') AS day,
-            ROUND(SUM(COALESCE(ms_played, duration_ms)) / 60000.0) AS minutes
-            FROM plays
+            ROUND(SUM(ms) / 60000.0) AS minutes
+            FROM{LISTENING}
             WHERE played_at >= ? AND played_at < ?
-                AND {GENUINE_LISTEN}
             GROUP BY day
             ORDER BY day
             """,
@@ -167,10 +163,9 @@ def hourly_minutes(user_id, start, end):
         cursor = conn.execute(
             f"""
             SELECT CAST(strftime('%H', played_at, 'localtime') AS INTEGER) AS hour,   -- 0 to 23, on your clock
-                ROUND(SUM(COALESCE(ms_played, duration_ms)) / 60000.0) AS minutes
-            FROM plays
+                ROUND(SUM(ms) / 60000.0) AS minutes
+            FROM {LISTENING}
             WHERE played_at >= ? AND played_at < ?
-                AND {GENUINE_LISTEN}
             GROUP BY hour
             ORDER BY hour
             """,
@@ -185,10 +180,9 @@ def heatmap_minutes(user_id, start, end):
             f"""
             SELECT CAST(strftime('%w', played_at, 'localtime') AS INTEGER) AS weekday,   -- 0 = Sunday ... 6 = Saturday
                    CAST(strftime('%H', played_at, 'localtime') AS INTEGER) AS hour,      -- 0 to 23
-                   ROUND(SUM(COALESCE(ms_played, duration_ms)) / 60000.0) AS minutes
-            FROM plays
+                   ROUND(SUM(ms) / 60000.0) AS minutes
+            FROM {LISTENING}
             WHERE played_at >= ? AND played_at < ?
-                AND {GENUINE_LISTEN}
             GROUP BY weekday, hour
             """,
             (start, end)
