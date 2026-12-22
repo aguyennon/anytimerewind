@@ -139,6 +139,9 @@ st.markdown(
 .aw-track {{ display: flex; align-items: center; gap: 12px; min-width: 0; }}
 .aw-card {{ background: #181818; border-radius: 16px; padding: 18px 22px; margin-bottom: 24px; }} 
 .aw-card h3 {{ margin: 0 0 6px; padding: 0; font-size: 18px; }}
+.aw-row {{ display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }}  /* two equal columns; grid stretches both cards to the same height */
+.aw-row .aw-card {{ margin-bottom: 0; }}  /* the row handles the spacing below now */
+@media (max-width: 800px) {{ .aw-row {{ grid-template-columns: 1fr; }} }}  /* on a phone the cards stack */
 </style>
 """,
     unsafe_allow_html=True,
@@ -258,8 +261,17 @@ def trends_html(trends, before_label, now_label):
     return "".join(out)
 
 
+def card_html(title, body_html):
+    return f'<div class="aw-card"><h3>{title}</h3>{body_html}</div>'  # builds the card's HTML without drawing it
+
+
 def card(title, body_html):
-    st.markdown(f'<div class="aw-card"><h3>{title}</h3>{body_html}</div>', unsafe_allow_html=True)
+    st.markdown(card_html(title, body_html), unsafe_allow_html=True)  # a single card on its own, as before
+
+
+def card_row(*cards):
+    # several cards side by side in one grid, so they all end up the same height
+    st.markdown(f'<div class="aw-row">{"".join(cards)}</div>', unsafe_allow_html=True)
 
 
 def label(text):
@@ -1214,12 +1226,12 @@ with slot.container():
         # row 1: the two song cards side by side
         a, b = st.columns(2)
         with a:
-            card("Top songs", songs_html(songs, cover_urls([s[0] for s in songs], cover_client)))
+            card("Top songs", ...)
         with b:
             if skipped:
-                card("Most skipped", skipped_html(skipped, cover_urls([s[0] for s in skipped], cover_client)))
+                card("Most skipped", ...)
             else:
-                card("Most skipped", '<div class="aw-sm">Not enough plays in this period to rank skips.</div>')
+                card("Most skipped", ...)
 
         # row 2: the two artist cards side by side
         c, d = st.columns(2)
@@ -1240,26 +1252,28 @@ with slot.container():
         # row 3: forgotten favourites on the left; the right side is free for the next card
         e, f = st.columns(2)
         with e:
-            if forgotten:
-                card(
-                    "Forgotten favourites",
-                    f'<div class="aw-sm" style="margin-bottom:6px">Songs you played a lot and not once since {cutoff_day:%b %Y}</div>'
-                    + forgotten_html(forgotten, cover_urls([r[0] for r in forgotten], cover_client)),
+                    # row 3: forgotten favourites and song obsessions, drawn as one grid so they match in height
+        if forgotten:
+            forgotten_body = (
+                f'<div class="aw-sm" style="margin-bottom:6px">Songs you played a lot and not once since {cutoff_day:%b %Y}</div>'
+                + forgotten_html(forgotten, cover_urls([r[0] for r in forgotten], cover_client))
+            )
+        else:
+            forgotten_body = '<div class="aw-sm">Nothing yet. This needs more than a year of history.</div>'
+        row3 = [card_html("Forgotten favourites", forgotten_body)]  # a list, so the second card can be added only when it applies
+
+        if period != "Daily":  # on the Daily view this would just repeat that day's top songs, so it's left out
+            obsessions = get_song_obsessions(user_id, *skip_range, min_plays=3)  # only binges inside the selected period
+            if obsessions:
+                obsessions_body = (
+                    '<div class="aw-sm" style="margin-bottom:6px">The most you\'ve played one song in a single day</div>'
+                    + obsessions_html(obsessions, cover_urls([r[0] for r in obsessions], cover_client))
                 )
             else:
-                card("Forgotten favourites", '<div class="aw-sm">Nothing yet. This needs more than a year of history.</div>')
-        
-        with f:
-            if period != "Daily":  # on the Daily view this would just repeat that day's top songs, so it's left out
-                obsessions = get_song_obsessions(user_id, *skip_range, min_plays=3)  # only binges inside the selected period
-                if obsessions:
-                    card(
-                        "Song obsessions",
-                        '<div class="aw-sm" style="margin-bottom:6px">The most you\'ve played one song in a single day</div>'
-                        + obsessions_html(obsessions, cover_urls([r[0] for r in obsessions], cover_client)),
-                    )
-                else:
-                    card("Song obsessions", '<div class="aw-sm">No song played enough times in one day in this period.</div>')
+                obsessions_body = '<div class="aw-sm">No song played enough times in one day in this period.</div>'
+            row3.append(card_html("Song obsessions", obsessions_body))
+
+        card_row(*row3)  # the * unpacks the list into separate cards
 
         if heat_range:
             label("When you listen")
