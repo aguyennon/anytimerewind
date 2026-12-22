@@ -227,7 +227,7 @@ def forgotten_favs(user_id, last_date, min_plays=10, limit=10):
         return cursor.fetchall()
     
 
-def song_obsessions(user_id, min_plays=10):
+def song_obsessions(user_id, start_date, end_date, min_plays=10, limit=10):
     with get_connection(user_id) as conn:
         cursor = conn.execute(
             f"""
@@ -236,15 +236,15 @@ def song_obsessions(user_id, min_plays=10):
                 COUNT(*) AS plays                         -- how many times you played this song on that day
             FROM plays
             WHERE {GENUINE_LISTEN}
+                AND played_at >= ? AND played_at < ?
             GROUP BY track_id, day                           -- one row per song per day
             HAVING COUNT(*) >= ?                             -- only days where you played it at least this many times
             ORDER BY plays DESC                              -- biggest binge first
             """,
-            (min_plays,)
+            (start_date, end_date, min_plays)
         )
         rows = cursor.fetchall()
 
-    limit = 10
     collected_songs = set()
     row_list = []
     for row in rows:
