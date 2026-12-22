@@ -58,6 +58,16 @@ def init_db(user_id): # 'with' closes the connection automatically when block en
         conn.execute(PLAYS_TABLE)
         _upgrade_plays_table(conn)
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS other_listening (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                played_at   TEXT NOT NULL,                      -- when, in UTC, same format as plays
+                kind        TEXT NOT NULL,                      -- podcast, audiobook, local, video or unnamed
+                title       TEXT NOT NULL DEFAULT '',           -- show, book or file name when Spotify gives one
+                ms_played   INTEGER NOT NULL,                   -- how long it was listened to
+                UNIQUE (played_at, kind, title, ms_played)      -- lets a re-upload be ignored
+            )
+        """)
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS imports (
                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
                 file_name   TEXT NOT NULL,                      -- e.g. Streaming_History_Audio_2025_3.json
@@ -108,6 +118,18 @@ def save_many_plays(user_id, plays):
         after = conn.execute("SELECT COUNT(*) FROM plays").fetchone()[0]
 
     return after - before # to tell you how many of the plays are new, but not which ones
+
+
+def save_other_listening(user_id, rows):
+    # rows = dicts from importer.convert_other; returns how many were new
+    with get_connection(user_id) as conn:
+        before = conn.execute("SELECT COUNT(*) FROM other_listening").fetchone()[0]
+        conn.executemany(
+            "INSERT OR IGNORE INTO other_listening (played_at, kind, title, ms_played) VALUES (:played_at, :kind, :title, :ms_played)",
+            rows,
+        )
+        after = conn.execute("SELECT COUNT(*) FROM other_listening").fetchone()[0]
+    return after - before
 
 
 def record_import(user_id, file_name, plays_found, new_plays):
