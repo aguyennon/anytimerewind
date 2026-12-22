@@ -139,9 +139,9 @@ st.markdown(
 .aw-track {{ display: flex; align-items: center; gap: 12px; min-width: 0; }}
 .aw-card {{ background: #181818; border-radius: 16px; padding: 18px 22px; margin-bottom: 24px; }} 
 .aw-card h3 {{ margin: 0 0 6px; padding: 0; font-size: 18px; }}
-.aw-row {{ display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }}  /* two equal columns; grid stretches both cards to the same height */
-.aw-row .aw-card {{ margin-bottom: 0; }}  /* the row handles the spacing below now */
-@media (max-width: 800px) {{ .aw-row {{ grid-template-columns: 1fr; }} }}  /* on a phone the cards stack */
+.aw-cards {{ display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }}  /* two equal columns; grid stretches both cards to the same height */
+.aw-cards .aw-card {{ margin-bottom: 0; }}  /* the grid handles the spacing below now */
+@media (max-width: 800px) {{ .aw-cards {{ grid-template-columns: 1fr; }} }}  /* on a phone the cards stack */
 </style>
 """,
     unsafe_allow_html=True,
@@ -271,7 +271,7 @@ def card(title, body_html):
 
 def card_row(*cards):
     # several cards side by side in one grid, so they all end up the same height
-    st.markdown(f'<div class="aw-row">{"".join(cards)}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="aw-cards">{"".join(cards)}</div>', unsafe_allow_html=True)
 
 
 def label(text):
@@ -464,14 +464,13 @@ def privacy_page():
         "- **Your sign-in.** An account number from Google, used to keep your data apart from everyone else's. "
         "Your name and email address are not saved.\n"
         "- **Your listening history.** From the file you upload, one line per play: when it was played, the song, "
-        "artist and album, and how long you listened. The file itself is read and then thrown away. Everything else "
+        "artist and album, and how long you listened. For podcasts and audiobooks, only the title and how long you listened. The file itself is read and then thrown away. Everything else "
         "in it, such as IP addresses, devices and countries, is never saved.\n"
         "- **Your Spotify connection, if you add one.** Your Client ID and the keys Spotify issues when you approve "
         "access. They let this site read a playlist you paste in, create a playlist, remove songs from a playlist and "
         "fetch album covers. It has no access to your password, your email or what you are listening to.\n"
         "- **Playlist backups.** Before songs are removed from a playlist, a copy of its song list is saved so the "
         "change can be undone."
-        "For podcasts and audiobooks, only the title and how long you listened. "
     )
     st.markdown(
         "#### Who can see it\n"
@@ -1217,63 +1216,55 @@ with slot.container():
             skip_range, skip_min = (start, end), 2
 
 
-                # what the minutes above are made of; shown only when there is more than songs in them
+        # what the minutes above are made of; shown only when there is more than songs in them
         kinds = get_minutes_by_kind(user_id, *skip_range)
         if len(kinds) > 1:
             st.caption("Minutes by type: " + " · ".join(f"{KIND_NAMES.get(kind, kind)} {minutes:,}" for kind, minutes in kinds))
         skipped = get_skipped_songs(user_id, *skip_range, min_plays=skip_min)
 
-        # row 1: the two song cards side by side
-        a, b = st.columns(2)
-        with a:
-            card("Top songs", ...)
-        with b:
-            if skipped:
-                card("Most skipped", ...)
-            else:
-                card("Most skipped", ...)
+        # row 1: the two song cards, drawn as one grid so they match in height
+        if skipped:
+            skipped_body = skipped_html(skipped, cover_urls([s[0] for s in skipped], cover_client))
+        else:
+            skipped_body = '<div class="aw-sm">Not enough plays in this period to rank skips.</div>'
+        card_row(
+            card_html("Top songs", songs_html(songs, cover_urls([s[0] for s in songs], cover_client))),
+            card_html("Most skipped", skipped_body),
+        )
 
-        # row 2: the two artist cards side by side
-        c, d = st.columns(2)
-        with c:
-            card("Top artists", artists_html(artists))
-        with d:
-            card(
-                trends_title,
-                f'<div class="aw-sm" style="margin-bottom:6px">{trends_note}</div>'
-                + trends_html(trends, before_label, now_label),
-            )
+        # row 2: the two artist cards
+        card_row(
+            card_html("Top artists", artists_html(artists)),
+            card_html(trends_title, f'<div class="aw-sm" style="margin-bottom:6px">{trends_note}</div>' + trends_html(trends, before_label, now_label)),
+        )
 
         # "a year ago" is counted back from your latest play, not from today, because an export is always a bit out of date
         newest = datetime.fromisoformat(last_play).astimezone().date() if last_play else today
         cutoff_day = newest - timedelta(days=365)
         forgotten = get_forgotten_favs(user_id, _local_to_utc(cutoff_day.isoformat()))
 
-        # row 3: forgotten favourites on the left; the right side is free for the next card
-        e, f = st.columns(2)
-        with e:
-            # row 3: forgotten favourites and song obsessions, drawn as one grid so they match in height
-            if forgotten:
-                forgotten_body = (
-                    f'<div class="aw-sm" style="margin-bottom:6px">Songs you played a lot and not once since {cutoff_day:%b %Y}</div>'
-                    + forgotten_html(forgotten, cover_urls([r[0] for r in forgotten], cover_client))
+        # row 3: forgotten favourites and song obsessions, drawn as one grid so they match in height
+        if forgotten:
+            forgotten_body = (
+                f'<div class="aw-sm" style="margin-bottom:6px">Songs you played a lot and not once since {cutoff_day:%b %Y}</div>'
+                + forgotten_html(forgotten, cover_urls([r[0] for r in forgotten], cover_client))
+            )
+        else:
+            forgotten_body = '<div class="aw-sm">Nothing yet. This needs more than a year of history.</div>'
+        row3 = [card_html("Forgotten favourites", forgotten_body)]  # a list, so the second card can be added only when it applies
+
+        if period != "Daily":  # on the Daily view this would just repeat that day's top songs, so it's left out
+            obsessions = get_song_obsessions(user_id, *skip_range, min_plays=3)  # only binges inside the selected period
+            if obsessions:
+                obsessions_body = (
+                    '<div class="aw-sm" style="margin-bottom:6px">The most you\'ve played one song in a single day</div>'
+                    + obsessions_html(obsessions, cover_urls([r[0] for r in obsessions], cover_client))
                 )
             else:
-                forgotten_body = '<div class="aw-sm">Nothing yet. This needs more than a year of history.</div>'
-            row3 = [card_html("Forgotten favourites", forgotten_body)]  # a list, so the second card can be added only when it applies
+                obsessions_body = '<div class="aw-sm">No song played enough times in one day in this period.</div>'
+            row3.append(card_html("Song obsessions", obsessions_body))
 
-            if period != "Daily":  # on the Daily view this would just repeat that day's top songs, so it's left out
-                obsessions = get_song_obsessions(user_id, *skip_range, min_plays=3)  # only binges inside the selected period
-                if obsessions:
-                    obsessions_body = (
-                        '<div class="aw-sm" style="margin-bottom:6px">The most you\'ve played one song in a single day</div>'
-                        + obsessions_html(obsessions, cover_urls([r[0] for r in obsessions], cover_client))
-                    )
-                else:
-                    obsessions_body = '<div class="aw-sm">No song played enough times in one day in this period.</div>'
-                row3.append(card_html("Song obsessions", obsessions_body))
-
-            card_row(*row3)  # the * unpacks the list into separate cards
+        card_row(*row3)  # the * unpacks the list into separate cards
 
         if heat_range:
             label("When you listen")
