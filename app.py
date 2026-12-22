@@ -1071,6 +1071,8 @@ with slot.container():
                 daily = minutes / days_in_year  # a finished year has nothing to project
                 m2.metric("Hours listened", f"{minutes / 60:,.0f}")
             m3.metric("Daily average", f"{daily / 60:.2f} h")
+            wrapped_window = get_minutes_between(user_id, _local_to_utc(f"{year}-01-01"), _local_to_utc(f"{year}-11-16"))
+            st.caption(f"January 1 to November 15, roughly what Wrapped covers: {wrapped_window:,} minutes")
 
             months = get_monthly_minutes(user_id, year)  # ("2026-01", minutes) pairs
             if months:
