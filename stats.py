@@ -3,6 +3,15 @@ from datetime import date, timezone, datetime, timedelta
 import calendar 
 
 GENUINE_LISTEN = "(ms_played IS NULL OR ms_played >= 30000)"
+LISTENING = f"""(
+                SELECT played_at, COALESCE(ms_played, duration_ms) AS ms, 'music' AS kind
+                FROM plays
+                WHERE {GENUINE_LISTEN}
+                UNION ALL
+                SELECT played_at, ms_played AS ms, kind
+                FROM other_listening
+                WHERE ms_played >= CASE WHEN kind IN ('podcast', 'audiobook') THEN 60000 ELSE 30000 END
+)"""
 
 # YEARLY STATS
 def top_artists(user_id, year, limit=10):
@@ -262,17 +271,31 @@ def yearly_summary(user_id):
         cursor = conn.execute(
             f"""
             SELECT strftime('%Y', played_at, 'localtime') AS year,
-                COUNT(*) AS plays,
-                CAST(ROUND(SUM(COALESCE(ms_played, duration_ms)) / 60000.0) AS INTEGER) AS minutes,   
-                MIN(date(played_at, 'localtime')) AS first_day,     
-                MAX(date(played_at, 'localtime')) AS last_day       
-            FROM plays
-            WHERE {GENUINE_LISTEN}                             
+                SUM(kind = 'music') AS songs,                               -- song plays only
+                CAST(ROUND(SUM(ms) / 60000.0) AS INTEGER) AS minutes,       -- all listening, the same total the yearly view shows
+                MIN(date(played_at, 'localtime')) AS first_day,             -- the earliest day stored for that year
+                MAX(date(played_at, 'localtime')) AS last_day               -- the latest; a year that stops early is missing files
+            FROM {LISTENING}
             GROUP BY year
             ORDER BY year DESC
             """
         )
-        return cursor.fetchall()  
+        return cursor.fetchall()  # (year, songs, minutes, first_day, last_day)
+
+
+def minutes_by_kind(user_id, start, end):
+    with get_connection(user_id) as conn:
+        cursor = conn.execute(
+            f"""
+            SELECT kind, CAST(ROUND(SUM(ms) / 60000.0) AS INTEGER) AS minutes
+            FROM {LISTENING}
+            WHERE played_at >= ? AND played_at < ?
+            GROUP BY kind
+            ORDER BY minutes DESC
+            """,
+            (start, end)
+        )
+        return cursor.fetchall()  # [("music", 38210), ("podcast", 15400), ...] 
 
 
 def _local_to_utc(day): # helper for year and month ranges
