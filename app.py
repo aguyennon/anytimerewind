@@ -1053,43 +1053,60 @@ with slot.container():
         first_year = int(first_play[:4]) if first_play else today.year
         years = list(range(today.year, first_year - 1, -1))  # newest first
 
-        v1, v2, v3 = st.columns(3)
+        v1, v2, v3 = st.columns(3, vertical_alignment="bottom")
         period = v1.radio("Period", ["Yearly", "Monthly", "Weekly", "Daily"], horizontal=True)
         # st.caption("Daily plays feature coming soon.")
 
         if period == "Yearly":
             year = v2.selectbox("Year", years) # year dropdown since year uses it
-            minutes = get_total_minutes(user_id, year)
-            m1, m2, m3 = st.columns(3)
-            m1.metric(f"Minutes listened in {year}", f"{minutes:,}")
-            days_in_year = 366 if calendar.isleap(year) else 365
+            # on: every card below stops at Nov 15, the last day Wrapped counts
+            match_wrapped = v3.toggle("Match Wrapped dates", key="match_wrapped", help="Stops the year at November 15, the last day Spotify counts for Wrapped, so the numbers can be compared.")
+
+            start, end = year_range(year)  # the whole year, as UTC text
+            last_day = date(year, 12, 31)
+            if match_wrapped:
+                end = _local_to_utc(f"{year}-11-16")  # the range stops just before its end, so Nov 15 is the last day in
+                last_day = date(year, 11, 15)
             if year == today.year:
-                # same maths as eoy_projection: daily average x days in the year
-                daily = minutes / today.timetuple().tm_yday
-                m2.metric("Projected by Dec 31", f"{round(daily * days_in_year):,}")
+                last_day = min(last_day, today)  # a year still running is only averaged over the days so far
+            days = (last_day - date(year, 1, 1)).days + 1  # +1 because both the first and last day count
+
+            minutes = get_minutes_between(user_id, start, end)
+            daily = minutes / days
+            m1, m2, m3 = st.columns(3)
+            m1.metric(f"Minutes, Jan 1 to Nov 15, {year}" if match_wrapped else f"Minutes listened in {year}", f"{minutes:,}")
+            if year == today.year and not match_wrapped:
+                days_in_year = 366 if calendar.isleap(year) else 365
+                m2.metric("Projected by Dec 31", f"{round(daily * days_in_year):,}")  # daily average x days in the year
             else:
-                daily = minutes / days_in_year  # a finished year has nothing to project
-                m2.metric("Hours listened", f"{minutes / 60:,.0f}")
+                m2.metric("Hours listened", f"{minutes / 60:,.0f}")  # a finished year or a fixed window has nothing to project
             m3.metric("Daily average", f"{daily / 60:.2f} h")
-            wrapped_window = get_minutes_between(user_id, _local_to_utc(f"{year}-01-01"), _local_to_utc(f"{year}-11-16"))
-            st.caption(f"January 1 to November 15, roughly what Wrapped covers: {wrapped_window:,} minutes")
 
             months = get_monthly_minutes(user_id, year)  # ("2026-01", minutes) pairs
+            if match_wrapped:
+                # keep January to October, then add November counted only up to the 15th
+                months = [m for m in months if m[0] < f"{year}-11"]
+                november = get_minutes_between(user_id, _local_to_utc(f"{year}-11-01"), end)
+                if november:
+                    months.append((f"{year}-11", november))
             if months:
                 label("Minutes per month")
                 st.bar_chart(pd.DataFrame(months, columns=["Month", "Minutes"]), x="Month", y="Minutes", color=GREEN)
 
-            artists = get_top_artists(user_id, year)  # (artist, plays)
+            artists = get_artists_between(user_id, start, end)[:10]  # (artist, plays)
             # top_tracks_between instead of top_tracks, because the covers need the track ID
-            songs = get_tracks_between(user_id, *year_range(year), limit=10)
-            trend_month = today.month if year == today.year else 12
-            trends_title = "Where it's headed" if year == today.year else "How the year ended"
+            songs = get_tracks_between(user_id, start, end, limit=10)
+            if match_wrapped:
+                trend_month = 11  # December is outside the window, so compare October with November
+            else:
+                trend_month = today.month if year == today.year else 12
+            trends_title = "Where it's headed" if year == today.year and not match_wrapped else "How the year ended"
             before_label = calendar.month_abbr[previous_month(year, trend_month)[1]]
             now_label = calendar.month_abbr[trend_month]
             trends = get_artist_trends(user_id, year, trend_month)
             trends_note = f"Plays per artist, {before_label} compared with {now_label}"
-            heat_range = year_range(year)
-            skip_range, skip_min = year_range(year), 10
+            heat_range = (start, end)
+            skip_range, skip_min = (start, end), 10
         elif period == "Monthly":
             year = v2.selectbox("Year", years) # year dropdown since month uses it
             month = v3.selectbox(
