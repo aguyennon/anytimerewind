@@ -1226,12 +1226,12 @@ with slot.container():
         # row 1: the two song cards side by side
         a, b = st.columns(2)
         with a:
-            card("Top songs", ...)
+            card("Top songs", songs_html(songs, cover_urls([s[0] for s in songs], cover_client)))
         with b:
             if skipped:
-                card("Most skipped", ...)
+                card("Most skipped", skipped_html(skipped, cover_urls([s[0] for s in skipped], cover_client)))
             else:
-                card("Most skipped", ...)
+                card("Most skipped", '<div class="aw-sm">Not enough plays in this period to rank skips.</div>')
 
         # row 2: the two artist cards side by side
         c, d = st.columns(2)
