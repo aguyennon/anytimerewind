@@ -1252,28 +1252,28 @@ with slot.container():
         # row 3: forgotten favourites on the left; the right side is free for the next card
         e, f = st.columns(2)
         with e:
-                    # row 3: forgotten favourites and song obsessions, drawn as one grid so they match in height
-        if forgotten:
-            forgotten_body = (
-                f'<div class="aw-sm" style="margin-bottom:6px">Songs you played a lot and not once since {cutoff_day:%b %Y}</div>'
-                + forgotten_html(forgotten, cover_urls([r[0] for r in forgotten], cover_client))
-            )
-        else:
-            forgotten_body = '<div class="aw-sm">Nothing yet. This needs more than a year of history.</div>'
-        row3 = [card_html("Forgotten favourites", forgotten_body)]  # a list, so the second card can be added only when it applies
-
-        if period != "Daily":  # on the Daily view this would just repeat that day's top songs, so it's left out
-            obsessions = get_song_obsessions(user_id, *skip_range, min_plays=3)  # only binges inside the selected period
-            if obsessions:
-                obsessions_body = (
-                    '<div class="aw-sm" style="margin-bottom:6px">The most you\'ve played one song in a single day</div>'
-                    + obsessions_html(obsessions, cover_urls([r[0] for r in obsessions], cover_client))
+            # row 3: forgotten favourites and song obsessions, drawn as one grid so they match in height
+            if forgotten:
+                forgotten_body = (
+                    f'<div class="aw-sm" style="margin-bottom:6px">Songs you played a lot and not once since {cutoff_day:%b %Y}</div>'
+                    + forgotten_html(forgotten, cover_urls([r[0] for r in forgotten], cover_client))
                 )
             else:
-                obsessions_body = '<div class="aw-sm">No song played enough times in one day in this period.</div>'
-            row3.append(card_html("Song obsessions", obsessions_body))
+                forgotten_body = '<div class="aw-sm">Nothing yet. This needs more than a year of history.</div>'
+            row3 = [card_html("Forgotten favourites", forgotten_body)]  # a list, so the second card can be added only when it applies
 
-        card_row(*row3)  # the * unpacks the list into separate cards
+            if period != "Daily":  # on the Daily view this would just repeat that day's top songs, so it's left out
+                obsessions = get_song_obsessions(user_id, *skip_range, min_plays=3)  # only binges inside the selected period
+                if obsessions:
+                    obsessions_body = (
+                        '<div class="aw-sm" style="margin-bottom:6px">The most you\'ve played one song in a single day</div>'
+                        + obsessions_html(obsessions, cover_urls([r[0] for r in obsessions], cover_client))
+                    )
+                else:
+                    obsessions_body = '<div class="aw-sm">No song played enough times in one day in this period.</div>'
+                row3.append(card_html("Song obsessions", obsessions_body))
+
+            card_row(*row3)  # the * unpacks the list into separate cards
 
         if heat_range:
             label("When you listen")
