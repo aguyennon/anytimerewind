@@ -1066,7 +1066,11 @@ with slot.container():
 
         v1, v2, v3 = st.columns(3, vertical_alignment="bottom")
         period = v1.radio("Period", ["Yearly", "Monthly", "Weekly", "Daily"], horizontal=True)
-        # st.caption("Daily plays feature coming soon.")
+
+        data_start = datetime.fromisoformat(first_play).astimezone().date() if first_play else None
+        data_end = datetime.fromisoformat(last_play).astimezone().date() if last_play else None
+        if data_start and data_end:
+            st.caption(f"Listening history on file: {data_start:%b %d, %Y} to {data_end:%b %d, %Y}. Anything played after that isn't included until a newer export is uploaded.")
 
         if period == "Yearly":
             year = v2.selectbox("Year", years) # year dropdown since year uses it
@@ -1080,6 +1084,14 @@ with slot.container():
                 last_day = date(year, 11, 15)
             if year == today.year:
                 last_day = min(last_day, today)  # a year still running is only averaged over the days so far
+            if data_end and data_end.year == year and data_end < last_day:
+                missing = (last_day - data_end).days  # days in this view that the export doesn't reach
+                if missing > 7:  # a few days behind is normal; more than a week changes the totals
+                    st.warning(
+                        f"Your history stops on {data_end:%b %d}, so the last {missing} days of this view ({data_end + timedelta(days=1):%b %d} to {last_day:%b %d}) "
+                        "are missing. Totals here will be lower than Wrapped until you upload a newer export."
+                    )
+                last_day = data_end  # average only over the days that have data
             days = (last_day - date(year, 1, 1)).days + 1  # +1 because both the first and last day count
 
             minutes = get_minutes_between(user_id, start, end)
