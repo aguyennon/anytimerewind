@@ -40,7 +40,8 @@ def top_tracks(user_id, year, limit=10):
             FROM plays
             WHERE played_at >= ? AND played_at < ?
               AND {NOT_PRIVATE_LISTEN}
-            GROUP BY track_id
+            GROUP BY LOWER(track_name), LOWER(artist_name)  -- KANKAN vs Kankan will be treated the same
+            HAVING MAX(played_at) IS NOT NULL                    -- makes SQLite show name and ID
             ORDER BY plays DESC
             LIMIT ?
             """,
@@ -57,7 +58,8 @@ def top_tracks_between(user_id, start_date, end_date, limit=50):
             FROM plays
             WHERE played_at >= ? AND played_at < ?
                 AND {NOT_PRIVATE_LISTEN}
-            GROUP BY track_name, artist_name   -- one row per song, however many IDs it has
+            GROUP BY LOWER(track_name), LOWER(artist_name)  -- KANKAN vs Kankan will be treated the same
+            HAVING MAX(played_at) IS NOT NULL                    -- makes SQLite show name and ID
             ORDER BY plays DESC
             LIMIT ?
             """,
@@ -221,7 +223,8 @@ def forgotten_favs(user_id, last_date, min_plays=10, limit=10):
                 MAX(played_at) AS last_played               -- the most recent of those plays
             FROM plays
             WHERE {NOT_PRIVATE_LISTEN}                             -- ignore plays under 30 seconds, as the other stats do
-            GROUP BY track_name, artist_name
+            GROUP BY LOWER(track_name), LOWER(artist_name)  -- KANKAN vs Kankan will be treated the same
+            HAVING MAX(played_at) IS NOT NULL                    -- makes SQLite show name and ID
             HAVING COUNT(*) >= ? AND MAX(played_at) < ?        -- played enough to count as a favourite, and not since the cutoff
             ORDER BY plays DESC
             LIMIT ?
@@ -241,7 +244,8 @@ def song_obsessions(user_id, start_date, end_date, min_plays=3, limit=10):
             FROM plays
             WHERE {NOT_PRIVATE_LISTEN}
                 AND played_at >= ? AND played_at < ?
-            GROUP BY track_name, artist_name, day            -- one row per song per day
+            GROUP BY LOWER(track_name), LOWER(artist_name), day  -- KANKAN vs Kankan will be treated the same
+            HAVING MAX(played_at) IS NOT NULL                    -- makes SQLite show name and ID
             HAVING COUNT(*) >= ?                             -- only days where you played it at least this many times
             ORDER BY plays DESC                              -- biggest binge first
             """,
