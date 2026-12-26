@@ -52,11 +52,11 @@ def top_tracks_between(user_id, start_date, end_date, limit=50):
     with get_connection(user_id) as conn:
         cursor = conn.execute(
             f"""
-            SELECT track_id, track_name, artist_name, COUNT(*) AS plays  -- track_id first, needed to build URIs
+            SELECT track_id, track_name, artist_name, COUNT(*) AS plays
             FROM plays
-            WHERE played_at >= ? AND played_at < ?                       -- Your custom range
-            AND {GENUINE_LISTEN}
-            GROUP BY track_id
+            WHERE played_at >= ? AND played_at < ?
+                AND {GENUINE_LISTEN}
+            GROUP BY track_name, artist_name   -- one row per song, however many IDs it has
             ORDER BY plays DESC
             LIMIT ?
             """,
