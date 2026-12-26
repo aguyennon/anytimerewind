@@ -238,9 +238,10 @@ def song_obsessions(user_id, start_date, end_date, min_plays=3, limit=10):
     collected_songs = set()
     row_list = []
     for row in rows:
-        if (row[1].lower(), row[2].lower()) not in collected_songs: # to go off of track name and artist name instead of id
+        names_lower = (row[1].lower(), row[2].lower()) # create tuple for them
+        if (names_lower) not in collected_songs: # to go off of track name and artist name instead of id
             row_list.append(row)
-        collected_songs.add((row[1].lower(), row[2].lower()))
+        collected_songs.add((names_lower))
         if len(row_list) == limit:
             return row_list
 

@@ -78,7 +78,8 @@ def organized_play_counts(user_id):
         )
         results = cursor.fetchall()
         for name, artist, plays in results:
-            organized_results[(name, artist)] = plays
+            name_artist = (name.lower(), artist.lower())
+            organized_results[name_artist] = organized_results.get(name_artist, 0) + plays # add to plays already there or 0 if nothing there
 
         return organized_results
 
