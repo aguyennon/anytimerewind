@@ -96,14 +96,20 @@ def least_played(client, user_id, playlist_id, limit=None, min_age_days=30):
         collected_ids.append(song["track_id"])
 
     counts = play_counts(user_id, track_ids=collected_ids) # call the function to store the dict of ids
+    name_counts = organized_play_counts(user_id) # call the function to store the dict of track_name, artist_name, plays
 
     results = []
     # new loop over all_songs
     for song in all_songs:
         if song["date_added"] > formatted_cutoff:
             continue
-        else:
-            results_tuple = (song["track_id"], song["track_name"], song["main_artist"], counts.get(song["track_id"], 0), song["date_added"]) # name, artist, plays, added_at
+        else: # name, artist, plays, added_at
+            results_tuple = (
+                song["track_id"], 
+                song["track_name"], 
+                song["main_artist"], 
+                max(counts.get(song["track_id"], 0), name_counts.get(song["track_name"], song["main_artist"], 0)),
+                song["date_added"]) 
             results.append(results_tuple)
     
     least_plays = sorted(results, key=lambda item: item [3], reverse=False) # to sort least plays first
