@@ -65,6 +65,24 @@ def play_counts(user_id, track_ids):
         return results
 
 
+def organized_play_counts(user_id):
+    organized_results = {}
+    with get_connection(user_id) as conn:
+        cursor = conn.execute(
+            f"""
+            SELECT track_name, artist_name, COUNT(*) AS plays   -- one row per song, all its versions added together
+            FROM plays
+            WHERE {GENUINE_LISTEN}
+            GROUP BY track_name, artist_name
+            """
+        )
+        results = cursor.fetchall()
+        for name, artist, plays in results:
+            organized_results[(name, artist)] = plays
+
+        return organized_results
+
+
 def least_played(client, user_id, playlist_id, limit=None, min_age_days=30):
     collected_ids = []
 
@@ -240,7 +258,7 @@ def rejuvenate(playlist_id, limit=None, min_age_days=30):
 
 # main block for the file
 if __name__ == "__main__":
-    pass 
+    print(play_counts_names(user_id="alexis"))
     # to make playlist -> playlist_from_top_tracks()
 
     # to delete elements of playlist ->
