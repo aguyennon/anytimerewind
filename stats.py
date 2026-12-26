@@ -32,24 +32,6 @@ def top_artists(user_id, year, limit=10):
         return cursor.fetchall()
 
 
-def top_tracks(user_id, year, limit=10):
-    with get_connection(user_id) as conn:
-        cursor = conn.execute(
-            f"""
-            SELECT track_name, artist_name, COUNT(*) AS plays
-            FROM plays
-            WHERE played_at >= ? AND played_at < ?
-              AND {NOT_PRIVATE_LISTEN}
-            GROUP BY LOWER(track_name), LOWER(artist_name)  -- KANKAN vs Kankan will be treated the same
-            HAVING MAX(played_at) IS NOT NULL                    -- makes SQLite show name and ID
-            ORDER BY plays DESC
-            LIMIT ?
-            """,
-            (*year_range(year), limit),
-        )
-        return cursor.fetchall()
-
-
 def top_tracks_between(user_id, start_date, end_date, limit=50):
     with get_connection(user_id) as conn:
         cursor = conn.execute(
