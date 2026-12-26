@@ -13,7 +13,7 @@ MIN_OTHER_MS = 30000         # shorter stretches of non-song listening are never
 WANTED = (
     "ts", "spotify_track_uri", "master_metadata_track_name",
     "master_metadata_album_artist_name", "master_metadata_album_album_name", "ms_played", "offline_timestamp",
-    "spotify_episode_uri", "episode_show_name", "audiobook_title", "audiobook_uri", "audiobook_chapter_uri",
+    "spotify_episode_uri", "episode_show_name", "audiobook_title", "audiobook_uri", "audiobook_chapter_uri", "incognito_mode",
 )
 
 
@@ -65,6 +65,7 @@ def convert_entry(entry):
         "album_name": entry.get("master_metadata_album_album_name"),
         "duration_ms": None,  # the export doesn't include the song's length
         "ms_played": ms_played,
+        "private": 1 if entry.get("incognito_mode") is True else 0,
     }
 
 

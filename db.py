@@ -33,6 +33,7 @@ PLAYS_TABLE = """
         album_name  TEXT,                               -- Can be empty, just in case
         duration_ms INTEGER,                            -- Full length of the song
         ms_played   INTEGER,                            -- How long you actually listened (export only; NULL for API rows)
+        private     INTEGER NOT NULL DEFAULT 0,         -- 1 when played in a private session, 0 when not (by default)
         UNIQUE (played_at, track_id)                    -- the same song at the same moment is a duplicate; two songs can share a moment
     )
 """
@@ -57,6 +58,9 @@ def init_db(user_id): # 'with' closes the connection automatically when block en
     with get_connection(user_id) as conn:
         conn.execute(PLAYS_TABLE)
         _upgrade_plays_table(conn)
+        columns = [row[1] for row in conn.execute("PRAGMA table_info(plays)")]
+        if "private" not in columns:
+            conn.execute("ALTER TABLE plays ADD COLUMN private INTEGER NOT NULL DEFAULT 0")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS other_listening (
                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -113,7 +117,9 @@ def save_many_plays(user_id, plays):
             """, # :placeholders for the keys
             plays,  # Your list of dicts
         )
-
+        private = [p for p in plays if p.get("private")]
+        if private: 
+            conn.executemany("UPDATE plays SET private = 1 WHERE played_at = :played_at AND track_id = :track_id", private)
         # count rows AFTER inserting, the difference being the new plays saved
         after = conn.execute("SELECT COUNT(*) FROM plays").fetchone()[0]
 

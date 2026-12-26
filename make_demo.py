@@ -16,8 +16,8 @@ def rebuild_demo(start=START, end=END):
         conn.execute("DELETE FROM plays")  # start clean, so rerunning this never doubles the data
         conn.execute(
             """
-            INSERT INTO plays (played_at, track_id, track_name, artist_name, album_name, duration_ms, ms_played)
-            SELECT played_at, track_id, track_name, artist_name, album_name, duration_ms, ms_played
+            INSERT INTO plays (played_at, track_id, track_name, artist_name, album_name, duration_ms, ms_played, private)
+            SELECT played_at, track_id, track_name, artist_name, album_name, duration_ms, ms_played, private
             FROM src.plays
             WHERE played_at >= ? AND played_at < ?
             """,
@@ -26,8 +26,8 @@ def rebuild_demo(start=START, end=END):
         conn.execute("DELETE FROM other_listening")  # the same again for podcasts, audiobooks and the rest
         conn.execute(
             """
-            INSERT INTO other_listening (played_at, kind, title, ms_played)
-            SELECT played_at, kind, title, ms_played
+            INSERT INTO other_listening (played_at, kind, title, ms_played, private)
+            SELECT played_at, kind, title, ms_played, private
             FROM src.other_listening
             WHERE played_at >= ? AND played_at < ?
             """,
