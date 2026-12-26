@@ -206,7 +206,6 @@ def forgotten_favs(user_id, last_date, min_plays=10, limit=10):
             FROM plays
             WHERE {NOT_PRIVATE_LISTEN}                             -- ignore plays under 30 seconds, as the other stats do
             GROUP BY LOWER(track_name), LOWER(artist_name)  -- KANKAN vs Kankan will be treated the same
-            HAVING MAX(played_at) IS NOT NULL                    -- makes SQLite show name and ID
             HAVING COUNT(*) >= ? AND MAX(played_at) < ?        -- played enough to count as a favourite, and not since the cutoff
             ORDER BY plays DESC
             LIMIT ?
