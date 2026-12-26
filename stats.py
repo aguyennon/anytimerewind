@@ -3,6 +3,7 @@ from datetime import date, timezone, datetime, timedelta
 import calendar 
 
 GENUINE_LISTEN = "(ms_played IS NULL OR ms_played >= 30000)"
+NOT_PRIVATE_LISTEN = f"({GENUINE_LISTEN} AND private = 0)"
 LISTENING = f"""(
                 SELECT played_at, COALESCE(ms_played, duration_ms) AS ms, 'music' AS kind
                 FROM plays
@@ -21,7 +22,7 @@ def top_artists(user_id, year, limit=10):
             SELECT artist_name, COUNT(*) AS plays
             FROM plays
             WHERE played_at >= ? AND played_at < ?
-              AND {GENUINE_LISTEN}
+              AND {NOT_PRIVATE_LISTEN}
             GROUP BY artist_name
             ORDER BY plays DESC
             LIMIT ?
@@ -38,7 +39,7 @@ def top_tracks(user_id, year, limit=10):
             SELECT track_name, artist_name, COUNT(*) AS plays
             FROM plays
             WHERE played_at >= ? AND played_at < ?
-              AND {GENUINE_LISTEN}
+              AND {NOT_PRIVATE_LISTEN}
             GROUP BY track_id
             ORDER BY plays DESC
             LIMIT ?
@@ -55,7 +56,7 @@ def top_tracks_between(user_id, start_date, end_date, limit=50):
             SELECT track_id, track_name, artist_name, COUNT(*) AS plays
             FROM plays
             WHERE played_at >= ? AND played_at < ?
-                AND {GENUINE_LISTEN}
+                AND {NOT_PRIVATE_LISTEN}
             GROUP BY track_name, artist_name   -- one row per song, however many IDs it has
             ORDER BY plays DESC
             LIMIT ?
@@ -100,7 +101,7 @@ def artists_plays(user_id, year, month):
                 SELECT artist_name, COUNT(*) AS plays
                 FROM plays
                 WHERE played_at >= ? AND played_at < ?
-                AND {GENUINE_LISTEN}
+                AND {NOT_PRIVATE_LISTEN}
                 GROUP BY artist_name
                 ORDER BY plays DESC
                 """,
@@ -116,7 +117,7 @@ def artists_plays_between(user_id, start, end):
             SELECT artist_name, COUNT(*) AS plays
             FROM plays
             WHERE played_at >= ? AND played_at < ?
-                AND {GENUINE_LISTEN}
+                AND {NOT_PRIVATE_LISTEN}
             GROUP BY artist_name
             ORDER BY plays DESC
             """,
@@ -219,8 +220,8 @@ def forgotten_favs(user_id, last_date, min_plays=10, limit=10):
                 COUNT(*) AS plays,                          -- how many times you really listened to it
                 MAX(played_at) AS last_played               -- the most recent of those plays
             FROM plays
-            WHERE {GENUINE_LISTEN}                             -- ignore plays under 30 seconds, as the other stats do
-            GROUP BY track_id
+            WHERE {NOT_PRIVATE_LISTEN}                             -- ignore plays under 30 seconds, as the other stats do
+            GROUP BY track_name, artist_name
             HAVING COUNT(*) >= ? AND MAX(played_at) < ?        -- played enough to count as a favourite, and not since the cutoff
             ORDER BY plays DESC
             LIMIT ?
@@ -238,9 +239,9 @@ def song_obsessions(user_id, start_date, end_date, min_plays=3, limit=10):
                 date(played_at, 'localtime') AS day,     -- the calendar day, in your time zone
                 COUNT(*) AS plays                         -- how many times you played this song on that day
             FROM plays
-            WHERE {GENUINE_LISTEN}
+            WHERE {NOT_PRIVATE_LISTEN}
                 AND played_at >= ? AND played_at < ?
-            GROUP BY track_id, day                           -- one row per song per day
+            GROUP BY track_name, artist_name, day            -- one row per song per day
             HAVING COUNT(*) >= ?                             -- only days where you played it at least this many times
             ORDER BY plays DESC                              -- biggest binge first
             """,
@@ -251,9 +252,9 @@ def song_obsessions(user_id, start_date, end_date, min_plays=3, limit=10):
     collected_songs = set()
     row_list = []
     for row in rows:
-        if row[0] not in collected_songs:
+        if (row[1], row[2]) not in collected_songs: # to go off of track name and artist name instead of id
             row_list.append(row)
-        collected_songs.add(row[0])
+        collected_songs.add((row[1], row[2]))
         if len(row_list) == limit:
             return row_list
 
@@ -410,8 +411,7 @@ def daily_trends(user_id, day, minimum_plays=2):
 
 # main block
 if __name__ == "__main__":
-    print(song_obsessions("alexis"))
-        
+    print(song_obsessions("alexis", _local_to_utc('2026-03-01'), _local_to_utc('2026-04-01')))
 
 
     '''
