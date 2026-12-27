@@ -1075,7 +1075,7 @@ with slot.container():
         if period == "Yearly":
             year = v2.selectbox("Year", years) # year dropdown since year uses it
             # on: every card below stops at Nov 15, the last day Wrapped counts
-            match_wrapped = v3.toggle("Match Wrapped dates", key="match_wrapped", help="Stops the year at November 15, the last day Spotify counts for Wrapped, so the numbers can be compared.")
+            match_wrapped = v3.toggle("Match Wrapped dates", key="match_wrapped", help="Stops the year at November 15 so the numbers can be compared with Wrapped. Spotify confirmed that date for 2026; for earlier years it's an estimate.")
             if match_wrapped and year != '2026':
                 st.caption("Unlike 2026, this year's Wrapped cut-off was never disclosed by Spotify, November 15 is a rough estimate ")
                 
