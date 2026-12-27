@@ -1249,7 +1249,7 @@ with slot.container():
 
         # row 2: the two artist cards
         card_row(
-            card_html("Top artists", artists_html(artists)),
+            card_html("Top artists", '<div class="aw-sm" style="margin-bottom:6px;white-space:normal">Counts each song for its main artist. Wrapped also gives part credit for features.</div>', artists_html(artists)),
             card_html(trends_title, f'<div class="aw-sm" style="margin-bottom:6px">{trends_note}</div>' + trends_html(trends, before_label, now_label)),
         )
 
