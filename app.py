@@ -745,9 +745,8 @@ if show_setup:
         st.caption(
             f"{APP_NAME} builds every stat from your listening history, and Spotify only hands the full "
             "history over as a download. Ask for the Extended streaming history, not Account data. "
-            '\nMake sure to tick the "Extended streaming history" box before requesting data. '
-            "\nIt usually arrives by email within a few days."
         )
+        st.caption('Make sure to tick the "Extended streaming history" box before requesting data. It usually arrives by email within a few days.')
         st.link_button("Request your data from Spotify", "https://www.spotify.com/account/privacy/")
         # the key changes after each import, which empties the box and frees the memory the files were using
         upload_round = st.session_state.get("upload_round", 0)
