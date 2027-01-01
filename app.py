@@ -337,7 +337,7 @@ def token_file():
 
 # Streamlit reruns this whole file on every click.
 # cache_data keeps each query's result for 5 minutes so the page stays fast.
-cache = st.cache_data(ttl=300)
+cache = st.cache_data(ttl=300, show_spinner=False)
 get_top_artists = cache(top_artists)
 get_tracks_between = cache(top_tracks_between)
 get_total_minutes = cache(total_minutes)
@@ -357,14 +357,14 @@ get_song_obsessions = cache(song_obsessions)
 get_yearly_summary = cache(yearly_summary)
 get_minutes_by_kind = cache(minutes_by_kind)
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def library_stats(user_id):
     # one query for the sidebar: how many plays, the oldest and the newest
     with get_connection(user_id) as conn:
         return conn.execute("SELECT COUNT(*), MIN(played_at), MAX(played_at) FROM plays").fetchone()
 
 
-@st.cache_data(ttl=600)
+@st.cache_data(ttl=600, show_spinner=False)
 def spotify_user():
     try:
         me = sp.current_user()
