@@ -745,6 +745,7 @@ if show_setup:
         st.caption(
             f"{APP_NAME} builds every stat from your listening history, and Spotify only hands the full "
             "history over as a download. Ask for the Extended streaming history, not Account data. "
+            '* Make sure to tick the "Extended streaming history" box before requesting data. *'
             "It usually arrives by email within a few days."
         )
         st.link_button("Request your data from Spotify", "https://www.spotify.com/account/privacy/")
